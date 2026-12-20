@@ -1,0 +1,147 @@
+# AI Collaboration Log
+
+This log records the cases where an AI proposal in this project was wrong or changed:
+what was proposed, who proposed it, how the problem was caught, how it was fixed, and
+where the fix now lives. Its purpose is to show how AI output was directed and
+verified, not just accepted.
+
+**Roles.**
+
+- **Main agent:** Claude (Claude Code), the only agent that makes decisions in this
+  project, always with the author's confirmation.
+- **External reference model:** a second, non-Claude model whose critiques were read as
+  input. It informed decisions; it never made them.
+- **Review subagent:** a separate Claude instance started only to review a draft, without
+  the main agent's reasoning, so its read is independent.
+
+**Summary.**
+
+| # | Date | Title | Source of the proposal | Caught by |
+|---|---|---|---|---|
+| 1 | 2026-12-18 | Immediate 409 on the first database conflict | Main agent | External reference model |
+| 2 | 2026-12-18 | `SELECT … FOR UPDATE SKIP LOCKED` on bay rows | External reference model | Main agent (analysis) |
+| 3 | 2026-12-18 | Per-module Maven build commands | External reference model | Main agent (checked the build) |
+| 4 | 2026-12-17 | `skill` in the `resource` module creates a module cycle | Initial agreement (main agent) | Main agent, while designing the ERD |
+| 5 | 2026-12-19 | Infrastructure returns "slot taken" instead of throwing | Main agent (draft rule) | Review subagent |
+| 6 | 2026-12-19 | Stop hook skipped the check after an in-turn commit | Main agent (draft hook) | Review subagent |
+| 7 | 2026-12-19 | Savepoints replaced by one transaction per attempt | Main agent (design change) | Decision, not an error |
+| 8 | 2026-12-19 | Gaps in the concurrency design and package model | Main agent (design documents) | Independent review subagent |
+
+---
+
+## 1. Immediate 409 on the first database conflict
+
+- **Date:** 2026-12-18
+- **Proposal and source:** the main agent's first booking design returned HTTP 409 as
+  soon as the database rejected an insert with an exclusion violation.
+- **How it was caught:** the external reference model pointed out that the violation only
+  means *the chosen pair* was taken by a concurrent request. Another bay or technician may
+  still be free, so a 409 would refuse a booking that could succeed.
+- **Fix:** on a bay or technician conflict, try the next candidate (bay, technician) pair,
+  bounded to 3 attempts; only then return 409.
+- **Where it lives now:** `docs/system-design.md` Section 6.3 and `docs/erd.md` Table 16 (conflict
+  mapping).
+
+## 2. `SELECT … FOR UPDATE SKIP LOCKED` on bay rows
+
+- **Date:** 2026-12-18
+- **Proposal and source:** the external reference model proposed locking candidate
+  `service_bay` rows with `FOR UPDATE SKIP LOCKED` to serialise bookings.
+- **How it was caught:** analysis by the main agent. The lock is on the whole bay row,
+  not on a time interval. Two requests for non-overlapping times on the same bay would
+  still block or skip each other, producing false 409s, and the lock alone does not stop
+  an overlap written by any other path.
+- **Fix:** rejected. Overlaps are prevented by exclusion constraints on
+  `(resource, tstzrange)`, which act per time interval.
+- **Where it lives now:** `docs/system-design.md` Section 6.4 (rejected alternatives).
+
+## 3. Per-module Maven build commands
+
+- **Date:** 2026-12-18
+- **Proposal and source:** the external reference model assumed a multi-module Maven
+  build and suggested commands such as `mvn test-compile -pl <module>`.
+- **How it was caught:** the main agent checked the planned project layout: it is a single
+  Gradle project (a modular monolith whose modules are packages, not build modules).
+- **Fix:** all build and test instructions use `./gradlew check` (and Gradle test
+  filters); module boundaries are enforced by ArchUnit tests, not by the build.
+- **Where it lives now:** the project's build instructions (README, `AGENTS.md`) and the CI
+  workflow running `./gradlew check`.
+
+## 4. `skill` in the `resource` module creates a module cycle
+
+- **Date:** 2026-12-17
+- **Proposal and source:** the initial agreement placed `Skill` in the `resource` module.
+- **How it was caught:** while drawing the foreign keys of the ERD, the main agent saw that
+  `catalog.service_type_required_skill` would reference `resource.skill` while
+  `resource.service_bay` and `resource.technician` reference `catalog.dealership`. The two
+  modules would depend on each other, and the planned ArchUnit no-cycle rule would fail.
+- **Fix:** `skill` moved to `catalog`; `resource.technician_skill` only references it. The
+  module graph is now one-directional.
+- **Where it lives now:** `docs/erd.md` Section 2.3 (Figure 2) and `docs/system-design.md` decision D1.
+
+## 5. Infrastructure returns "slot taken" instead of throwing
+
+- **Date:** 2026-12-19
+- **Proposal and source:** a draft rule by the main agent: the persistence adapter catches
+  the constraint violation and returns a "slot taken" result to the caller.
+- **How it was caught:** a review subagent noticed that once the violation is raised inside
+  a `@Transactional` method, the transaction is already rollback-only. Returning normally
+  would make Spring try to commit, which fails with `UnexpectedRollbackException`, i.e.
+  HTTP 500 instead of a retry or a 409.
+- **Fix:** the adapter throws `SlotTakenException` (or another domain exception), which
+  ends the attempt and rolls it back. The retry loop, outside the transaction, catches it
+  and starts a new attempt.
+- **Where it lives now:** `docs/system-design.md` Section 6.3 and `docs/erd.md` Appendix A.2.
+
+## 6. Stop hook skipped the check after an in-turn commit
+
+- **Date:** 2026-12-19
+- **Proposal and source:** a draft Stop hook by the main agent ran `./gradlew check` at the
+  end of an agent turn only when the working tree had uncommitted changes.
+- **How it was caught:** a review subagent saw that if the agent committed its changes
+  during the turn, the working tree is clean, so the hook skipped the check and untested
+  code could pass silently.
+- **Fix:** the hook compares a fingerprint of `HEAD` plus the working-tree diff with the
+  fingerprint of the last green run, and runs the check whenever they differ.
+- **Where it lives now:** the project's Stop hook configuration (added in the bootstrap
+  step).
+
+## 7. Savepoints replaced by one transaction per attempt
+
+- **Date:** 2026-12-19
+- **Proposal and source:** the main agent's first design retried conflicts inside one
+  transaction, using a savepoint per attempt. This entry records a design change, not an
+  error.
+- **Why it changed:** with Spring and JPA, savepoints are fragile. `JpaTransactionManager`
+  can run nested transactions on JDBC savepoints, but rolling back to a savepoint does not
+  roll back Hibernate's persistence context: the failed entity stays managed and dirty,
+  and a session must not be reused after a flush failure. A fresh transaction per attempt
+  also gives each candidate query a fresh view of committed data. (The first wording of
+  this entry claimed savepoints were unsupported; see entry 8.)
+- **Fix:** the retry loop sits outside `@Transactional` and calls a transactional attempt
+  per try; the adapter uses `saveAndFlush` so violations surface inside the attempt.
+- **Where it lives now:** `docs/system-design.md` Sections 6.3–6.4 and decision D11.
+
+## 8. Gaps in the concurrency design and package model
+
+- **Date:** 2026-12-19
+- **Proposal and source:** the main agent's design documents (`system-design.md`,
+  `spec.md`, `tasks.md`).
+- **How it was caught:** an independent review subagent, given the documents but not the
+  main agent's reasoning, found:
+  - two concurrent requests with the same key: the loser could answer 409 from the
+    vehicle pre-check or an empty candidate query before ever re-reading the key;
+  - deadlocks: two inserts can wait on each other across the bay and technician
+    constraints; PostgreSQL aborts one with `40P01`, which Spring raises as a locking
+    failure, not a data-integrity exception, so it would have become a 500;
+  - the package model in the design (four layers in every module, an `api` package of
+    interfaces per module) contradicted the project's agent rules;
+  - the savepoint argument wrongly said `JpaTransactionManager` cannot do nested
+    transactions.
+- **Fix:** for a keyed request, every 409 path re-reads the key first; `40P01` and
+  `40001` count as a lost race; only `appointment` is layered, the other modules are flat
+  packages exposing read services; the savepoint reasoning now names the persistence
+  context problem.
+- **Where it lives now:** `docs/system-design.md` Sections 3, 6.3–6.5; `docs/spec.md`
+  BR-11, AC-5, AC-18; `docs/tasks.md` S0, S4, S6.
+
