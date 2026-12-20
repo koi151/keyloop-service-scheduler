@@ -145,8 +145,12 @@ ranks them, so reviewers check them first.
   they assert different things. *(reviewer)*
 - **Deterministic and fast.** Inject `Clock`; tests use a fixed clock. No `sleep`, no
   polling; a bounded wait on a latch is fine. *(reviewer)*
-- **Isolation.** One shared PostgreSQL container for the suite; each test creates and
-  cleans its own data. *(process)*
+- **Isolation.** One PostgreSQL container per Spring test context. Spring caches a
+  context per test configuration, so keep integration tests on the same configuration
+  (`@SpringBootTest(webEnvironment = RANDOM_PORT)` with `PostgresContainer`). Then they
+  share one context and one container, and each test creates and cleans its own data.
+  The one deliberate exception is the demo-seed test: its `demo` profile gives it its own
+  context, which keeps the seed data out of every other test's database. *(process)*
 - **Coverage** is reported by JaCoCo and is not a gate. *(tool, report only)*
 
 ## 5. Comments

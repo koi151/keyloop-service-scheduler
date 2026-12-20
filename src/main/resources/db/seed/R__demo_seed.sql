@@ -1,0 +1,85 @@
+-- Demo data, loaded only by the `demo` profile. Fixed ids and ON CONFLICT DO NOTHING make
+-- re-runs harmless; the limits of that approach are in erd.md Section 6.2.
+
+INSERT INTO dealership (id, code, name, time_zone) VALUES
+    ('10000000-0000-0000-0000-000000000001', 'LDN-01', 'Demo Motors London', 'Europe/London')
+ON CONFLICT DO NOTHING;
+
+-- Mon-Fri 08:00-18:00, Sat 09:00-13:00, Sun closed (no row).
+INSERT INTO dealership_opening_hours (dealership_id, day_of_week, opens_at, closes_at) VALUES
+    ('10000000-0000-0000-0000-000000000001', 1, '08:00', '18:00'),
+    ('10000000-0000-0000-0000-000000000001', 2, '08:00', '18:00'),
+    ('10000000-0000-0000-0000-000000000001', 3, '08:00', '18:00'),
+    ('10000000-0000-0000-0000-000000000001', 4, '08:00', '18:00'),
+    ('10000000-0000-0000-0000-000000000001', 5, '08:00', '18:00'),
+    ('10000000-0000-0000-0000-000000000001', 6, '09:00', '13:00')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO skill (id, code, name) VALUES
+    ('20000000-0000-0000-0000-000000000001', 'GENERAL',     'General servicing'),
+    ('20000000-0000-0000-0000-000000000002', 'BRAKES',      'Brake systems'),
+    ('20000000-0000-0000-0000-000000000003', 'EV_HV',       'EV high-voltage systems'),
+    ('20000000-0000-0000-0000-000000000004', 'DIAGNOSTICS', 'Electronic diagnostics')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO service_type (id, code, name, duration_minutes) VALUES
+    ('30000000-0000-0000-0000-000000000001', 'OIL_CHANGE',       'Oil and filter change', 60),
+    ('30000000-0000-0000-0000-000000000002', 'BRAKE_PADS',       'Brake pad replacement', 90),
+    ('30000000-0000-0000-0000-000000000003', 'EV_BATTERY_CHECK', 'EV battery health check', 120)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO service_type_required_skill (service_type_id, skill_id) VALUES
+    ('30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001'),
+    ('30000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002'),
+    ('30000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000003'),
+    ('30000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000004')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO service_bay (id, dealership_id, code, name) VALUES
+    ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'BAY-1', 'Bay 1'),
+    ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'BAY-2', 'Bay 2')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO technician (id, dealership_id, code, full_name) VALUES
+    ('50000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'T-01', 'Alex Carter'),
+    ('50000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'T-02', 'Sam Patel'),
+    ('50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'T-03', 'Jo Nguyen')
+ON CONFLICT DO NOTHING;
+
+-- T-01: general + brakes. T-02: general only. T-03: general + EV + diagnostics.
+INSERT INTO technician_skill (technician_id, skill_id) VALUES
+    ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001'),
+    ('50000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002'),
+    ('50000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001'),
+    ('50000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001'),
+    ('50000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000003'),
+    ('50000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000004')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO customer (id, full_name, email, phone) VALUES
+    ('60000000-0000-0000-0000-000000000001', 'Taylor Brooks', 'taylor@example.com', '+44 20 7946 0001'),
+    ('60000000-0000-0000-0000-000000000002', 'Morgan Lee',    'morgan@example.com', '+44 20 7946 0002')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO vehicle (id, customer_id, vin, make, model, model_year) VALUES
+    ('70000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', 'WVWZZZ1KZ6W000001', 'Volkswagen', 'Golf',  2019),
+    ('70000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000001', 'SAJAA01A0BL000002', 'Jaguar',     'XF',    2021),
+    ('70000000-0000-0000-0000-000000000003', '60000000-0000-0000-0000-000000000002', 'JTDKB20U000000003', 'Toyota',     'Prius', 2020)
+ON CONFLICT DO NOTHING;
+
+-- One existing booking so the demo can show conflicts: BAY-1, T-01 and the Golf,
+-- 09:00-10:30 London time on Monday of next week, computed when this script first runs.
+INSERT INTO appointment (id, dealership_id, customer_id, vehicle_id, service_type_id,
+                         service_bay_id, technician_id, start_at, end_at)
+SELECT '80000000-0000-0000-0000-000000000001'::uuid,
+       '10000000-0000-0000-0000-000000000001'::uuid,
+       '60000000-0000-0000-0000-000000000001'::uuid,
+       '70000000-0000-0000-0000-000000000001'::uuid,
+       '30000000-0000-0000-0000-000000000002'::uuid,
+       '40000000-0000-0000-0000-000000000001'::uuid,
+       '50000000-0000-0000-0000-000000000001'::uuid,
+       demo.start_at,
+       demo.start_at + interval '90 minutes'
+FROM (SELECT (date_trunc('week', now() AT TIME ZONE 'Europe/London')
+              + interval '7 days 9 hours') AT TIME ZONE 'Europe/London' AS start_at) AS demo
+ON CONFLICT DO NOTHING;

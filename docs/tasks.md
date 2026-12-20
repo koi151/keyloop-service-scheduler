@@ -42,27 +42,27 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - **ACs covered.** None directly; NFR-4, NFR-5.
 - **Depends on.** —
 - **Done.**
-  - [ ] Gradle single project (Java 25, Spring Boot 4.x), Spotless, Error Prone, NullAway
+  - [x] Gradle single project (Java 25, Spring Boot 4.x), Spotless, Error Prone, NullAway
         on `appointment.domain`. Pin exact versions of every library and verify that
         they work together (build, start, tests).
-  - [ ] Flyway `V1__schema.sql` from `erd.md` Section 6.1: all 11 tables, `btree_gist`,
+  - [x] Flyway `V1__schema.sql` from `erd.md` Section 6.1: all 11 tables, `btree_gist`,
         composite FKs, CHECKs, the three exclusion constraints and the UNIQUE
         `idempotency_key`. Remove "DDL not yet verified" from `erd.md` once it runs.
-  - [ ] `db/seed/R__demo_seed.sql` loaded only by the `demo` profile; tests use schema
+  - [x] `db/seed/R__demo_seed.sql` loaded only by the `demo` profile; tests use schema
         only.
-  - [ ] Package skeleton as in `system-design.md` Section 3: `appointment` with `api`,
+  - [x] Package skeleton as in `system-design.md` Section 3: `appointment` with `api`,
         `application`, `domain`, `infrastructure`; flat `resource`, `catalog`,
         `customer`; `shared`.
-  - [ ] Install the provided `ArchitectureTest` and make it pass on the skeleton. The
+  - [x] Install the provided `ArchitectureTest` and make it pass on the skeleton. The
         test is pre-written; agents do not edit it.
-  - [ ] Schema tests on Testcontainers: an overlapping insert on the same bay,
+  - [x] Schema tests on Testcontainers: an overlapping insert on the same bay,
         technician or vehicle is rejected with `23P01`; touching intervals are
         accepted; a bay of another dealership is rejected by the composite FK; a
         cancelled row does not block.
-  - [ ] `/actuator/health` reports UP including the database.
-  - [ ] `docker-compose.yml` (app + PostgreSQL with healthcheck) and GitHub Actions
+  - [x] `/actuator/health` reports UP including the database.
+  - [x] `docker-compose.yml` (app + PostgreSQL with healthcheck) and GitHub Actions
         running `./gradlew check`.
-  - [ ] Common items.
+  - [x] Common items.
 
 ## S1 Happy path
 

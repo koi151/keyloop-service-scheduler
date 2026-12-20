@@ -555,6 +555,6 @@ its checks after a commit made in the same turn (`ai-log.md` entry 6).
 **How output was verified.** The design claims that matter for correctness are
 checked by tests planned in `tasks.md`: concurrency tests against real PostgreSQL
 (Testcontainers), architecture tests (ArchUnit), and a contract test for the API. The
-DDL has not yet been run on PostgreSQL 16; it is verified in slice S0. Where the AI and
+DDL is verified on PostgreSQL 16 by the schema tests of slice S0. Where the AI and
 the external reference model disagreed, the decision was made on a stated reason, not
 on which model said it.

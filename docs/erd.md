@@ -4,8 +4,6 @@ Scope: the PostgreSQL data model of the service-appointment booking backend: ele
 tables in four modules, their fields, relationships, integrity constraints and indexes,
 a DDL sketch and demo seed.
 
-**DDL not yet verified on PostgreSQL 16.**
-
 Assumptions (A-n), decisions (D-n), the booking flow, known limitations and future work
 are in [`system-design.md`](system-design.md) (Sections 4, 6, 10–13). Requirements and
 error types are in [`spec.md`](spec.md).
@@ -516,19 +514,22 @@ constraint covers the concurrent case.
 
 No index is added for queries that are not in scope (e.g. listing appointments by day).
 
+Only the vehicle foreign key gets an index for FK checks. An attempt to change a
+vehicle's owner is a real operation (D8), and the check must find its appointments
+quickly. The other foreign keys of `appointment` (`dealership_id`, `service_type_id`,
+`(service_bay_id, dealership_id)`, `(technician_id, dealership_id)`) are only checked when
+a dealership, service type, bay or technician is deleted or re-keyed. Nothing in scope
+does that, so an index would slow every booking insert for no benefit. Add one together
+with any feature that deletes or re-keys those rows.
+
 ---
 ---
 
 ## 6 DDL sketch
 
-**Verification status: UNVERIFIED.** The DDL and seed below target PostgreSQL 16 but
-have not been run against a real server: Docker was not running on the authoring
-machine, and the locally installed PostgreSQL's `initdb` is blocked by the machine's
-application-control policy. They will be verified in the project bootstrap step, through
-Flyway on Testcontainers `postgres:16`, before they are considered final. Points to confirm when it runs: (1) the generated column using
-`tstzrange(...)` is accepted (range constructors are `IMMUTABLE`); (2) the exclusion
-constraints with a `WHERE` clause; (3) `btree_gist` support for `uuid` (present since
-btree_gist 1.5).
+The DDL and seed below are copies of `V1__schema.sql` and `R__demo_seed.sql`, verified
+on PostgreSQL 16 through Flyway on Testcontainers (`AppointmentSchemaIT`, `DemoSeedIT`).
+If the two ever differ, the migration files win.
 
 ### 6.1 `src/main/resources/db/migration/V1__schema.sql`
 

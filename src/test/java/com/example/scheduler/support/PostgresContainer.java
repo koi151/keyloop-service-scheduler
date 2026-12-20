@@ -5,7 +5,12 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** One PostgreSQL container for integration tests, wired in through {@code @ServiceConnection}. */
+/**
+ * PostgreSQL for integration tests, wired in through {@code @ServiceConnection}. Spring caches a
+ * test context with its beans, so every test class with the same configuration shares one
+ * container; a class with another configuration (such as the {@code demo} profile) gets its own,
+ * which keeps the demo seed out of the other tests.
+ */
 @TestConfiguration(proxyBeanMethods = false)
 public class PostgresContainer {
 
