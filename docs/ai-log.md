@@ -30,6 +30,8 @@ verified, not just accepted.
 | 10 | 2026-12-20 | Stop hook fingerprint blind to untracked files | Main agent (draft hook) | Main agent (bootstrap test of the hook) |
 | 11 | 2026-12-20 | Line endings made Spotless fail on Windows | Main agent (draft `.gitattributes`) | Main agent (bootstrap test of the hook) |
 | 12 | 2026-12-20 | `Write(...)` deny rules that match nothing | Main agent (draft settings) | Claude Code's own settings warning |
+| 13 | 2026-12-20 | Reviewer prompts tied to Claude, the booking domain and a copy of the rules | Main agent (reviewer drafts) | Author; review subagents |
+| 14 | 2026-12-20 | OpenAPI texts citing internal spec IDs | Main agent (draft guidelines) | Author, on comparing with earlier review practice |
 
 ---
 
@@ -204,3 +206,37 @@ verified, not just accepted.
   unchanged.
 - **Where it lives now:** `.claude/settings.json`, applied by the author (the file is
   outside what agents may edit).
+
+## 13. Reviewer prompts tied to Claude, the booking domain and a copy of the rules
+
+- **Date:** 2026-12-20
+- **Proposal and source:** the main agent split review into three Claude subagents
+  (code, tests, docs). Each one held its own long checklist: booking checks (conflict
+  mapping, idempotency, concurrency tests) and a restatement of most of
+  `engineering-guidelines.md`.
+- **How it was caught:** the author asked what happens with a model other than Claude,
+  and why a business term ("Booking correctness") sat in a reviewer that agents may not
+  edit. Review subagents then found that the drafts had also missed untracked files and
+  idempotency, and that they repeated the guidelines nearly line by line, so the two
+  would drift apart.
+- **Fix:** rules live only in `engineering-guidelines.md`, led by a short
+  *Critical invariants* list that points to the spec and design. The review method lives
+  in `docs/review.md`, which any model can follow and which holds no rules and no
+  business terms. The three files in `.claude/agents/` are thin wrappers that point to it.
+- **Where it lives now:** `docs/review.md`; `docs/engineering-guidelines.md`
+  (*Critical invariants*, §1, §2, §4, §5); `.claude/agents/*-reviewer.md`; `AGENTS.md`
+  step 6.
+
+## 14. OpenAPI texts citing internal spec IDs
+
+- **Date:** 2026-12-20
+- **Proposal and source:** the draft guidelines asked every OpenAPI operation to cite spec
+  items by ID (`BR-n`, `AC-n`) and each error response to link to `spec.md`.
+- **How it was caught:** while comparing the reviewer rules with review practice used
+  before, the author asked what those IDs give a client. They give nothing: API clients
+  read the OpenAPI document or Swagger UI and never see `spec.md`.
+- **Fix:** OpenAPI texts describe behaviour in the client's terms, carry no spec IDs and
+  no links to internal documents, and each error response names its error types with
+  their meaning and the client action. Traceability to the spec stays in test names and
+  code comments.
+- **Where it lives now:** `docs/engineering-guidelines.md` §5 and §6.

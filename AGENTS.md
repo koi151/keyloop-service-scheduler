@@ -31,8 +31,9 @@ command.
 - `docs/system-design.md`: architecture, concurrency handling, assumptions (A1, A2, …),
   limitations and future work.
 - `docs/erd.md`: data model and constraints. `docs/openapi.yaml`: API contract.
-- `docs/engineering-guidelines.md`: coding, testing and comment rules. Read the section
-  that matches what you are about to write.
+- `docs/engineering-guidelines.md`: coding, testing and comment rules, led by the
+  *Critical invariants*. Read the section that matches what you are about to write.
+- `docs/review.md`: how a reviewer checks a change, for any model.
 - `docs/ai-log.md`: record of AI mistakes and how they were caught.
 
 Source layout (package-by-feature, root package `com.example.scheduler`):
@@ -68,9 +69,12 @@ Source layout (package-by-feature, root package `com.example.scheduler`):
 5. **One slice, one commit.** The commit also ticks that slice's checklist in
    `docs/tasks.md`. Stay inside the slice. Do not add dependencies, abstractions
    or refactors nobody asked for; propose them instead.
-6. **Review.** Run the `code-reviewer` subagent after each task, and earlier when you
-   change a signature, a type, a substantial amount of logic, or only tests. Act on each
-   finding or say why it does not apply. Its findings are advice, not orders.
+6. **Review.** A reviewer with a fresh context checks the change by `docs/review.md`,
+   which says when to run each scope (Code, Tests, Docs). In Claude Code these are the
+   subagents `code-reviewer`, `test-reviewer` and `doc-reviewer`; with another tool,
+   start a fresh session and give it `docs/review.md` and the scope. Act on each finding
+   or say why it does not apply. Findings are advice, not orders: do not add code or
+   tests for cases that cannot happen.
 7. **Log mistakes.** When an AI proposal turns out wrong in a way that matters, add an
    entry to `docs/ai-log.md`: what was proposed, how it was caught, the fix.
 
@@ -91,7 +95,7 @@ against double booking. Never remove, weaken or bypass them.
 
 ## Files you must not change
 
-Anything under `.claude/` (settings, hooks, the reviewer), `.github/workflows/**`, and
+Anything under `.claude/` (settings, hooks, the reviewers), `.github/workflows/**`, and
 `src/test/**/architecture/ArchitectureTest.java`. In `build.gradle.kts` you may add
 dependencies, but never relax a quality setting (compiler flags, Error Prone, NullAway,
 Spotless, test inclusion) without asking first. If a gate blocks you, stop and explain why

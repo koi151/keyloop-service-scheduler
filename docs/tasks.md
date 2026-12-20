@@ -16,7 +16,8 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
     unit, integration, ArchUnit, contract tests);
   - `spec.md` and `docs/openapi.yaml` updated in the same commit when behaviour or the
     API changes;
-  - an entry in `ai-log.md` if the AI got something wrong in this slice.
+  - an entry in `ai-log.md` if the AI got something wrong in this slice;
+  - Tests and Docs reviews done (`review.md`), each finding fixed or answered.
 
 **Overview**
 
