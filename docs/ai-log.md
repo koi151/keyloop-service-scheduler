@@ -26,6 +26,10 @@ verified, not just accepted.
 | 6 | 2026-12-19 | Stop hook skipped the check after an in-turn commit | Main agent (draft hook) | Review subagent |
 | 7 | 2026-12-19 | Savepoints replaced by one transaction per attempt | Main agent (design change) | Decision, not an error |
 | 8 | 2026-12-19 | Gaps in the concurrency design and package model | Main agent (design documents) | Independent review subagent |
+| 9 | 2026-12-20 | Tracing bridge without the Boot 4 tracing module | Main agent (draft build) | Main agent (checked the Boot 4 modules) |
+| 10 | 2026-12-20 | Stop hook fingerprint blind to untracked files | Main agent (draft hook) | Main agent (bootstrap test of the hook) |
+| 11 | 2026-12-20 | Line endings made Spotless fail on Windows | Main agent (draft `.gitattributes`) | Main agent (bootstrap test of the hook) |
+| 12 | 2026-12-20 | `Write(...)` deny rules that match nothing | Main agent (draft settings) | Claude Code's own settings warning |
 
 ---
 
@@ -145,3 +149,58 @@ verified, not just accepted.
 - **Where it lives now:** `docs/system-design.md` Sections 3, 6.3–6.5; `docs/spec.md`
   BR-11, AC-5, AC-18; `docs/tasks.md` S0, S4, S6.
 
+## 9. Tracing bridge without the Boot 4 tracing module
+
+- **Date:** 2026-12-20
+- **Proposal and source:** the draft build added only `io.micrometer:micrometer-tracing-bridge-otel`,
+  as in Spring Boot 3.
+- **How it was caught:** while pinning versions, the main agent listed the Spring Boot
+  4.2.1 modules on Maven Central: tracing auto-configuration now lives in
+  `spring-boot-micrometer-tracing-opentelemetry`, so the bridge alone would have
+  configured no tracer.
+- **Fix:** the build adds `spring-boot-micrometer-tracing-opentelemetry` next to the
+  bridge.
+- **Where it lives now:** `build.gradle.kts`.
+
+## 10. Stop hook fingerprint blind to untracked files
+
+- **Date:** 2026-12-20
+- **Proposal and source:** the draft Stop hook (after entry 6) fingerprinted
+  `HEAD` + `git status --porcelain` + `git diff HEAD`.
+- **How it was caught:** running the hook by hand during bootstrap. Before the first
+  commit `git diff HEAD` fails; and after a green run, editing the content of an
+  untracked file (every new class until it is committed) leaves the fingerprint
+  unchanged, so the hook skipped the check while the code failed Spotless.
+- **Fix:** fingerprint the whole working tree (tracked and untracked, minus
+  `.gitignore`) with `git add -A` + `git write-tree` into a throwaway index. Tested by
+  hand: skip when unchanged, run on edits inside untracked files, send-back cap, real
+  index untouched. A review subagent then asked for a `trap` that removes the temporary
+  index if the hook is killed, and for no `last-passed` record when no fingerprint could
+  be computed; both were added.
+- **Where it lives now:** `.claude/hooks/run-check.sh`, applied by the author (the file
+  is outside what agents may edit).
+
+## 11. Line endings made Spotless fail on Windows
+
+- **Date:** 2026-12-20
+- **Proposal and source:** the draft `.gitattributes` set `* text=auto` and LF only for
+  `*.sh` and `gradlew`.
+- **How it was caught:** the hook test above. With `core.autocrlf=true` (Git for Windows
+  default) Spotless expects CRLF in the working tree, so a Java file written with LF (as
+  agents write them) failed `spotlessCheck`, while CI on Linux expects LF.
+- **Fix:** `* text=auto eol=lf` (CRLF only for `*.bat`), so every checkout and every
+  writer agrees on LF.
+- **Where it lives now:** `.gitattributes`.
+
+## 12. `Write(...)` deny rules that match nothing
+
+- **Date:** 2026-12-20
+- **Proposal and source:** the draft `.claude/settings.json` denied both `Edit(path)` and
+  `Write(path)` for the protected files.
+- **How it was caught:** Claude Code warned at start-up that `Write(path)` is not matched
+  by file permission checks and that `Edit(path)` rules cover all file-editing tools.
+- **Fix:** drop the three `Write(...)` entries. After the change, a `Write` into
+  `.github/workflows/` was still blocked by the `Edit` rule alone, so protection is
+  unchanged.
+- **Where it lives now:** `.claude/settings.json`, applied by the author (the file is
+  outside what agents may edit).

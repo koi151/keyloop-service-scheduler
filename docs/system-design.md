@@ -364,7 +364,7 @@ retry of a successful request would be rejected as `vehicle-already-booked`.
 | Spring Data JPA (Hibernate) + one native query | JPA for simple CRUD-shaped writes; the candidate search is plain SQL because it is a set query (anti-joins, relational division) that JPQL expresses poorly. |
 | Flyway | Versioned, reviewable SQL migrations; the same scripts run in tests, Docker and CI. Seed data in a separate location, enabled by the `demo` profile only. |
 | Gradle (single project) | One build, one `./gradlew check` gate; modules are packages checked by ArchUnit, not build modules (`ai-log.md` entry 3). |
-| JUnit 5, Testcontainers (`postgres:16`) | Integration and concurrency tests run against real PostgreSQL, since the core guarantee lives in PostgreSQL features that an in-memory database cannot fake. |
+| JUnit 6 (Jupiter), Testcontainers 2 (`postgres:16`) | Integration and concurrency tests run against real PostgreSQL, since the core guarantee lives in PostgreSQL features that an in-memory database cannot fake. |
 | ArchUnit | Enforces module boundaries, no cycles and layer rules as tests, so the architecture cannot drift silently. |
 | Spotless | One formatting standard, checked in `check`; no style debates in review. |
 | Error Prone + NullAway | Error Prone catches common bug patterns in all code at compile time; NullAway checks null safety in `appointment.domain`, where the booking rules live. |
@@ -374,7 +374,12 @@ retry of a successful request would be rejected as `vehicle-already-booked`.
 | GitHub Actions | Runs `./gradlew check` (format, static analysis, unit, integration, architecture and contract tests) on every push. |
 
 Major versions are chosen here; exact versions of every library are pinned in the build
-and verified to work together in slice S0.
+and verified to work together in slice S0. At bootstrap (2026-12-20) these were Gradle
+9.9.4, Spring Boot 4.2.1 (which manages Flyway 12, JUnit 6.1, Testcontainers 2.0 and the
+PostgreSQL driver), springdoc-openapi 3.3.0, Error Prone 2.54.0, NullAway 0.14.4,
+ArchUnit 1.5.1 and Spotless 8.12.0; `build.gradle.kts` is the source of truth. The JVM
+runs in UTC for tests and `bootRun`, because the JDBC driver passes the JVM's zone to
+PostgreSQL, which rejects some host zone names.
 
 ---
 

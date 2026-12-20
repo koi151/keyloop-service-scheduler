@@ -1,0 +1,5 @@
+# LF everywhere, also in Windows checkouts: Spotless follows these attributes, and agents,
+# the Stop hook and CI (Linux) all write or expect LF.
+* text=auto eol=lf
+*.bat  text eol=crlf
+*.jar  binary

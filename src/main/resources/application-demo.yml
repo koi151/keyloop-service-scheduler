@@ -1,0 +1,4 @@
+# Profile `demo`: also loads the repeatable demo seed after the schema migrations.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed

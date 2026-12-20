@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: service-scheduler
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:scheduler}
+    username: ${DB_USER:scheduler}
+    password: ${DB_PASSWORD:scheduler}
+  flyway:
+    locations: classpath:db/migration
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # Flyway owns the schema
+
+springdoc:
+  writer-with-order-by-keys: true # stable key order, so the contract test can compare text
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-components: always # shows that `db` is UP; details (URLs, versions) stay hidden
