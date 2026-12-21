@@ -202,14 +202,14 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - **ACs covered.** NFR-2, NFR-5.
 - **Depends on.** S7.
 - **Done.**
-  - [ ] Timed run: 20 concurrent clients against one instance and a local database;
+  - [x] Timed run: 20 concurrent clients against one instance and a local database;
         p95 of `POST /api/v1/appointments` and the tool and set-up used go into the
         README. Until then NFR-2 / A14 stay marked as an unverified target.
-  - [ ] `docs/requests.http`: reads the seeded appointment with `GET`, then shows 201,
+  - [x] `docs/requests.http`: reads the seeded appointment with `GET`, then shows 201,
         409 `slot-unavailable`, 409 `vehicle-already-booked`, touching interval,
         400, 404, idempotent replay and 422, using the seeded start and end times.
-  - [ ] README: build, run (`docker compose up`, `demo` profile), test, cURL examples,
+  - [x] README: build, run (`docker compose up`, `demo` profile), test, cURL examples,
         AI Collaboration Narrative (pointing to `ai-log.md` and `system-design.md`
         Section 14).
-  - [ ] Clean run from a fresh clone: `docker compose down -v && docker compose up`.
-  - [ ] Common items.
+  - [x] Clean run from a fresh clone: `docker compose down -v && docker compose up`.
+  - [x] Common items.

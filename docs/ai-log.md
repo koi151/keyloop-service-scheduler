@@ -9,7 +9,7 @@ verified, not just accepted.
 
 - **Main agent:** Claude (Claude Code), the only agent that makes decisions in this
   project, always with the author's confirmation.
-- **External reference model:** a second, non-Claude model whose critiques were read as
+- **External reference model:** a second, non-Claude model (Gemini) whose critiques were read as
   input. It informed decisions; it never made them.
 - **Review subagent:** a separate Claude instance started only to review a draft, without
   the main agent's reasoning, so its read is independent.
@@ -34,6 +34,9 @@ verified, not just accepted.
 | 14 | 2026-12-20 | OpenAPI texts citing internal spec IDs | Main agent (draft guidelines) | Author, on comparing with earlier review practice |
 | 15 | 2026-12-21 | Request instant accepted without an offset | Main agent (slice S2) | Code review subagent; end-to-end test |
 | 16 | 2026-12-21 | PMD rule set drafted from memory | Main agent (draft rule set) | Main agent (checked the PMD docs and the code) |
+| 17 | 2026-12-22 | Constraint matched on locale-dependent quotes; deadlock path untested | Main agent (slice S4) | Code and test review subagents |
+| 18 | 2026-12-22 | Fingerprint tests that could not fail | Main agent (slice S6) | Test review subagent |
+| 19 | 2026-12-22 | Summary log line reported 200 for an unhandled failure | Main agent (slice S7) | Code review subagent |
 
 ---
 
@@ -299,3 +302,33 @@ verified, not just accepted.
   `SlotTakenException` through the real JPA path.
 - **Where it lives now:** `appointment/infrastructure/DatabaseConflicts.java`,
   `DatabaseConflictsIT`.
+
+## 18. Fingerprint tests that could not fail
+
+- **Date:** 2026-12-22
+- **Proposal and source:** in slice S6 the main agent tested the idempotency fingerprint's
+  normalisation (BR-11: `10:00+01:00` equals `09:00Z`, ids in any letter case) with unit
+  tests that built two `BookingRequest` values and compared their fingerprints.
+- **How it was caught:** the test-review subagent pointed out that `UUID.fromString`
+  ignores case and `OffsetDateTime.toInstant()` already gives the same `Instant`, so the
+  two requests were equal values before the fingerprint ran: the tests passed for any
+  deterministic hash and checked the JDK, not the rule. The normalisation really happens
+  when the JSON is parsed.
+- **Fix:** the two tests were removed; `replaysOriginalAppointmentForSameKeyAndBody`
+  replays over HTTP with upper-case ids and another offset and expects 200.
+- **Where it lives now:** `IdempotencyIT`, `RequestFingerprintTest`.
+
+## 19. Summary log line reported 200 for an unhandled failure
+
+- **Date:** 2026-12-22
+- **Proposal and source:** in slice S7 the main agent's interceptor took the status for
+  the `booking.finished` log line from the response in `afterCompletion`.
+- **How it was caught:** the code-review subagent noted that an exception no handler
+  resolves (for example the database being down) still leaves status 200 at that point;
+  the container answers 500 only afterwards. The one log line meant for exactly that
+  case would have said `status=200`.
+- **Fix:** when `afterCompletion` receives an exception, the line reports 500. The same
+  review moved the SQLState-to-`deadlock` mapping from `application` into
+  `infrastructure`, the only layer that reads SQLStates.
+- **Where it lives now:** `appointment/api/BookingObservationInterceptor.java`,
+  `appointment/infrastructure/DatabaseConflicts.java`.

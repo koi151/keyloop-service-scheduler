@@ -1,0 +1,154 @@
+### Demo requests for `docker compose up --build` (profile `demo`, seed in
+### src/main/resources/db/seed/R__demo_seed.sql). Runs in the IntelliJ HTTP Client or the
+### VS Code REST Client, top to bottom, on a fresh database: `docker compose down -v` first,
+### because the seeded booking and the idempotency key below are kept between runs.
+###
+### Set @monday to the date of `startAt` in the first response (the seed books "Monday of
+### next week", computed when the database is first created). The dealership is in
+### Europe/London: @offset is +00:00 in winter (GMT) and +01:00 in summer (BST).
+
+@base = http://localhost:8080
+@monday = 2026-12-28
+@offset = +00:00
+
+@dealership = 10000000-0000-0000-0000-000000000001
+@oilChange = 30000000-0000-0000-0000-000000000001
+@brakePads = 30000000-0000-0000-0000-000000000002
+@taylor = 60000000-0000-0000-0000-000000000001
+@morgan = 60000000-0000-0000-0000-000000000002
+@golf = 70000000-0000-0000-0000-000000000001
+@jaguar = 70000000-0000-0000-0000-000000000002
+@prius = 70000000-0000-0000-0000-000000000003
+
+### 1. The seeded appointment: BAY-1, T-01 and Taylor's Golf, Monday 09:00-10:30 → 200
+GET {{base}}/api/v1/appointments/80000000-0000-0000-0000-000000000001
+
+### 2. Taylor's Jaguar, oil change at 09:00: BAY-1 and T-01 are taken, so BAY-2 with
+###    another qualified technician → 201 with Location
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+
+{
+  "customerId": "{{taylor}}",
+  "vehicleId": "{{jaguar}}",
+  "serviceTypeId": "{{oilChange}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T09:00:00{{offset}}"
+}
+
+### 3. Morgan's Prius at 09:30: both bays are busy until 10:00 or later → 409 slot-unavailable
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+
+{
+  "customerId": "{{morgan}}",
+  "vehicleId": "{{prius}}",
+  "serviceTypeId": "{{oilChange}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T09:30:00{{offset}}"
+}
+
+### 4. The Golf again at 10:00, inside its own 09:00-10:30 booking → 409 vehicle-already-booked
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+
+{
+  "customerId": "{{taylor}}",
+  "vehicleId": "{{golf}}",
+  "serviceTypeId": "{{oilChange}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T10:00:00{{offset}}"
+}
+
+### 5. Touching interval: brake pads for the Golf at 10:30, the second its booking ends.
+###    Intervals are [start, end), so BAY-1 and T-01 (the brakes technician) are free → 201
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+
+{
+  "customerId": "{{taylor}}",
+  "vehicleId": "{{golf}}",
+  "serviceTypeId": "{{brakePads}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T10:30:00{{offset}}"
+}
+
+### 6. Oil change at 17:30 would end at 18:30, after closing → 400 outside-opening-hours
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+
+{
+  "customerId": "{{morgan}}",
+  "vehicleId": "{{prius}}",
+  "serviceTypeId": "{{oilChange}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T17:30:00{{offset}}"
+}
+
+### 7. No vehicleId → 400 invalid-request; `errors` names the missing field
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+
+{
+  "customerId": "{{morgan}}",
+  "serviceTypeId": "{{oilChange}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T14:00:00{{offset}}"
+}
+
+### 8. A vehicle that does not exist → 404 not-found naming the vehicle
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+
+{
+  "customerId": "{{morgan}}",
+  "vehicleId": "9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90",
+  "serviceTypeId": "{{oilChange}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T14:00:00{{offset}}"
+}
+
+### 9. Booking with an Idempotency-Key → 201
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+Idempotency-Key: demo-key-1
+
+{
+  "customerId": "{{morgan}}",
+  "vehicleId": "{{prius}}",
+  "serviceTypeId": "{{oilChange}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T14:00:00{{offset}}"
+}
+
+### 10. The same request again, as a client retrying after a timeout → 200, same appointment
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+Idempotency-Key: demo-key-1
+
+{
+  "customerId": "{{morgan}}",
+  "vehicleId": "{{prius}}",
+  "serviceTypeId": "{{oilChange}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T14:00:00{{offset}}"
+}
+
+### 11. The same key for a different start → 422 idempotency-key-reused
+POST {{base}}/api/v1/appointments
+Content-Type: application/json
+Idempotency-Key: demo-key-1
+
+{
+  "customerId": "{{morgan}}",
+  "vehicleId": "{{prius}}",
+  "serviceTypeId": "{{oilChange}}",
+  "dealershipId": "{{dealership}}",
+  "startAt": "{{monday}}T15:00:00{{offset}}"
+}
+
+### 12. Health, including the database → 200
+GET {{base}}/actuator/health
+
+### 13. Metrics for Prometheus: booking_requests_total{outcome=...}, booking_attempts, ... → 200
+GET {{base}}/actuator/prometheus

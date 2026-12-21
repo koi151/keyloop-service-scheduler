@@ -432,8 +432,8 @@ large; one database per region, since dealerships do not share resources.
 
 **Performance.** A booking runs a handful of indexed queries and one `INSERT`. The
 overlap checks use the GiST indexes that the exclusion constraints create. Under
-contention a request costs at most three attempts. Target: see A14; it is unverified
-until the timed run of slice S8, whose result goes into the README.
+contention a request costs at most three attempts. Target: see A14; the timed run of
+slice S8 met it without contention (result in the README, *Latency*).
 
 **Reliability.** Correctness does not depend on application code being bug-free: keys,
 composite foreign keys, CHECKs and exclusion constraints reject bad data. Retries are
@@ -471,7 +471,7 @@ reference.
 | A11 | One database and one schema. Each table is owned, and written, by exactly one module. |
 | A12 | The client chooses the start time; there is no time grid and no "suggest a free slot" function. See `spec.md` BR-2 (start in the future). |
 | A13 | No authentication or authorisation: the client is a trusted, mocked caller. |
-| A14 | Expected load is that of a few dealerships: tens of concurrent requests. Unverified target, measured in slice S8: p95 latency of `POST /api/v1/appointments` under 300 ms at 20 concurrent clients on one instance with a local database. |
+| A14 | Expected load is that of a few dealerships: tens of concurrent requests. Target, measured in slice S8 and met (result in the README, *Latency*): p95 latency of `POST /api/v1/appointments` under 300 ms at 20 concurrent clients on one instance with a local database. |
 
 ---
 
@@ -532,7 +532,7 @@ reference.
 **Set-up.** Claude (Claude Code) was the main agent and the only one that made
 decisions, each confirmed by the author. Independent Claude review subagents, started
 without the main agent's reasoning, reviewed drafts to get a read that was not anchored
-on it. An external reference model (a different vendor's model) was asked for
+on it. An external reference model (Gemini, a different vendor's model) was asked for
 critiques; they were weighed as input and never decided anything. The significant cases
 where AI output was wrong or changed are logged in [`ai-log.md`](ai-log.md) with how
 they were caught.

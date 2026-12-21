@@ -177,7 +177,7 @@ contract test.
 | ID | Requirement |
 |---|---|
 | NFR-1 | **No double booking under concurrency.** No two active appointments may overlap on the same bay, technician or vehicle, whatever the number of parallel requests or application instances. Guaranteed by database exclusion constraints, verified by concurrency tests on real PostgreSQL (AC-5, AC-6, AC-18). |
-| NFR-2 | **Latency (unverified target).** Assumption A14, measured by a timed run in slice S8 and reported in the README: p95 of `POST /api/v1/appointments` under 300 ms at 20 concurrent clients on one instance with a local database, without contention. A request under contention makes at most 3 attempts. |
+| NFR-2 | **Latency.** Assumption A14, measured by the timed run of slice S8 and reported in the README: p95 of `POST /api/v1/appointments` under 300 ms at 20 concurrent clients on one instance with a local database, without contention. A request under contention makes at most 3 attempts. |
 | NFR-3 | **Observability.** Every response carries an `X-Request-Id`; logs are structured JSON with that id; metrics count bookings by outcome and attempts per booking and measure latency; health is exposed at `/actuator/health`. Details in `system-design.md` Section 8. |
 | NFR-4 | **Data integrity.** Bays and technicians of an appointment belong to its dealership, and the vehicle to its customer, enforced by the database. |
 | NFR-5 | **Reproducibility.** `./gradlew check` builds and runs all tests (including PostgreSQL via Testcontainers); `docker compose up` runs the app with demo data. |
