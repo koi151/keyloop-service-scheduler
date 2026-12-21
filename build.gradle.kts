@@ -7,6 +7,7 @@ import net.ltgt.gradle.errorprone.errorprone
 plugins {
     java
     jacoco
+    pmd
     id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
     id("com.diffplug.spotless") version "8.12.0"
@@ -58,22 +59,30 @@ spotless {
     }
 }
 
+// Clean-code rules for production code; what they cover is described in the rule set.
+// Any violation fails `check`; test code is left to the compiler checks and the reviewers.
+pmd {
+    toolVersion = "7.30.0"
+    ruleSetFiles = files("config/pmd/ruleset.xml")
+    ruleSets = listOf()
+    isConsoleOutput = true
+    isIgnoreFailures = false
+}
+
+tasks.named("pmdTest") { enabled = false }
+
 tasks.withType<JavaCompile>().configureEach {
     // -processing: Spring's annotation processors warn about unclaimed annotations, which is noise.
     // -serial: exceptions and records are never Java-serialized in this service.
-    options.compilerArgs.addAll(listOf("-parameters", "-Xlint:all,-processing,-serial"))
+    // -Werror: warnings fail the build in production and test code alike; a warning that is
+    // wrong for this project is switched off here with a reason, never ignored.
+    options.compilerArgs.addAll(listOf("-parameters", "-Xlint:all,-processing,-serial", "-Werror"))
     options.errorprone {
         disableWarningsInGeneratedCode = true
         // Null checking only where the booking rules live; elsewhere it costs more than it finds.
         check("NullAway", CheckSeverity.ERROR)
         option("NullAway:AnnotatedPackages", "com.example.scheduler.appointment.domain")
     }
-}
-
-tasks.named<JavaCompile>("compileJava") {
-    // Warnings fail the build for production code; a warning that is wrong for this
-    // project is switched off above with a reason, never ignored.
-    options.compilerArgs.add("-Werror")
 }
 
 tasks.named<JavaCompile>("compileTestJava") {

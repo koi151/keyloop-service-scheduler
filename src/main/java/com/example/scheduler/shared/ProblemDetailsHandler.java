@@ -33,14 +33,14 @@ class ProblemDetailsHandler {
   record InvalidField(String field, String message) {}
 
   @ExceptionHandler(ProblemException.class)
-  ResponseEntity<ProblemDetail> handle(ProblemException exception) {
+  ResponseEntity<ProblemDetail> documentedProblem(ProblemException exception) {
     ProblemDetail problem = problem(exception.type(), exception.getMessage());
     exception.extensions().forEach(problem::setProperty);
     return ResponseEntity.of(problem).build();
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
-  ResponseEntity<ProblemDetail> handle(MethodArgumentNotValidException exception) {
+  ResponseEntity<ProblemDetail> invalidFields(MethodArgumentNotValidException exception) {
     return invalidRequest(
         exception.getBindingResult().getFieldErrors().stream()
             .map(error ->
@@ -52,28 +52,37 @@ class ProblemDetailsHandler {
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)
-  ResponseEntity<ProblemDetail> handle(HttpMessageNotReadableException exception) {
+  ResponseEntity<ProblemDetail> unreadableBody(HttpMessageNotReadableException exception) {
     // Jackson stops at the first value it cannot read, so at most one field is known.
     if (exception.getCause() instanceof JacksonException cause && !cause.getPath().isEmpty()) {
-      String field =
-          cause.getPath().stream()
-              .map(JacksonException.Reference::getPropertyName)
-              .filter(Objects::nonNull)
-              .collect(Collectors.joining("."));
-      Class<?> target =
-          cause instanceof MismatchedInputException mismatch ? mismatch.getTargetType() : null;
-      return invalidRequest(List.of(new InvalidField(field, expected(target))));
+      return invalidRequest(
+          List.of(new InvalidField(fieldPath(cause), invalidValueMessage(targetType(cause)))));
     }
     return invalidRequest(List.of(new InvalidField("body", "must be a JSON object")));
   }
 
   @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-  ResponseEntity<ProblemDetail> handle(MethodArgumentTypeMismatchException exception) {
+  ResponseEntity<ProblemDetail> unparsableRequestValue(
+      MethodArgumentTypeMismatchException exception) {
     return invalidRequest(
-        List.of(new InvalidField(exception.getName(), expected(exception.getRequiredType()))));
+        List.of(
+            new InvalidField(
+                exception.getName(), invalidValueMessage(exception.getRequiredType()))));
   }
 
-  private static String expected(@Nullable Class<?> type) {
+  /** The path of the property Jackson could not read, its names joined by dots. */
+  private static String fieldPath(JacksonException cause) {
+    return cause.getPath().stream()
+        .map(JacksonException.Reference::getPropertyName)
+        .filter(Objects::nonNull)
+        .collect(Collectors.joining("."));
+  }
+
+  private static @Nullable Class<?> targetType(JacksonException cause) {
+    return cause instanceof MismatchedInputException mismatch ? mismatch.getTargetType() : null;
+  }
+
+  private static String invalidValueMessage(@Nullable Class<?> type) {
     if (type == UUID.class) {
       return "must be a UUID";
     }

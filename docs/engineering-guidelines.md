@@ -25,7 +25,7 @@ ranks them, so reviewers check them first.
   Instant end)` is a record whose compact constructor rejects `start >= end`. Code past
   that point takes a `TimeSlot`, never two loose `Instant`s. *(reviewer)*
 - **Typed ids.** `BayId`, `TechnicianId`, `ServiceTypeId`… as records wrapping `UUID`, so a
-  technician id cannot be passed where a bay id is expected. *(tool: javac)*
+  technician id cannot be passed where a bay id is expected. *(reviewer; javac once typed)*
 - **Narrow early.** Once a value is known to satisfy a rule, give it a type that says so,
   as close to where the check happens as possible. A check returns the checked type, not
   `void` or `boolean`, so later code can rely on it. *(reviewer)*
@@ -35,7 +35,7 @@ ranks them, so reviewers check them first.
 - **Exhaustive `switch`.** Over enums and sealed interfaces, use `switch` expressions with
   no `default`, so adding a case breaks the build where it must be handled. A method that
   picks the case and a method that handles it are easier to test than one that does both.
-  *(tool: javac)*
+  *(tool: javac checks exhaustiveness; reviewer checks for `default`)*
 - **No `Map<String, Object>` or raw `Object`** outside JSON parsing, and no pattern
   matching on `Object` where a sealed type or wrapper can say what the cases are. No
   casts without a comment saying why they are safe; a method that only turns its
@@ -73,7 +73,7 @@ ranks them, so reviewers check them first.
   use one field of it. *(reviewer)*
 - **No process-wide side effects.** Never change the JVM default time zone or locale,
   keep no static mutable state, and never catch broadly to make an error disappear.
-  *(reviewer)*
+  *(reviewer; PMD also fails broad catches)*
 - **Transactions.** In `appointment`, `@Transactional` appears only in `application`
   *(tool: ArchUnit)*; flat features may use `@Transactional(readOnly = true)` on their
   query services. The booking retry wrapper is a separate bean that is *not*
@@ -98,10 +98,28 @@ ranks them, so reviewers check them first.
   copies serve different reasons, or when they sit close together (distinct literals
   inside one test class are fine). *(reviewer)*
 - **Configuration** is `@ConfigurationProperties` records with `@Validated`, so a bad value
-  fails at startup, not on the first request. *(tool: Spring)*
+  fails at startup, not on the first request. *(reviewer + Spring)*
 - **Logging.** One stable event name plus key=value context, e.g.
   `booking.slot_taken bay=… technician=… attempt=2`. Never log customer personal data.
   *(reviewer)*
+- **Readable names and story-like methods.** *(reviewer)*
+  - A name says what a thing is or does, not how: `findVehicleOwner`, not
+    `queryVehicleRepo`.
+  - Use the spec's domain words (bay, technician, slot, booking). Avoid empty words:
+    `data`, `info`, `manager`, `helper`, `process`, `handle`. Framework role suffixes
+    such as `Controller`, `Repository`, `Config` or `Handler` (a class of
+    `@ExceptionHandler` methods) are fine.
+  - A boolean reads as a question: `customerExists`, `contains(slot)`.
+  - No abbreviations except `id` and `url`; a lambda parameter is a word too
+    (`vehicle`, not `v`).
+  - A top-level method reads as a sequence of named steps at one level of abstraction;
+    lookups and details move into small private methods named after the step.
+  - Comments explain why, not what (§5).
+- **Size and complexity** *(tool: PMD)*: the build fails when a value reaches its
+  threshold: 7 parameters, 30 NCSS (roughly statements) per method or 400 per class,
+  cognitive complexity 15, or `if` nesting depth 3. PMD also catches part of the
+  naming rules above and of "never catch broadly"; the full rule set and its
+  exclusions are in `config/pmd/ruleset.xml`, which checks `src/main` only.
 
 ## 3. Database and migrations
 
@@ -223,8 +241,14 @@ running the app.
 
 ## 7. Suppressions and exceptions to these rules
 
+- Any javac or Error Prone warning fails the build, in test code as in production code
+  (`-Werror`). A check that is wrong for this project is switched off in
+  `build.gradle.kts` with its reason, never left to warn. *(tool: javac)*
 - Every `@SuppressWarnings`, disabled Error Prone check, or ArchUnit exception carries a
-  one-line reason next to it. *(reviewer)*
+  one-line reason next to it. *(reviewer)* A PMD finding is suppressed on the
+  element, with `@SuppressWarnings("PMD.<RuleName>")` and that reason; only an exclusion
+  that holds for a whole kind of class (such as JPA entities) goes into
+  `config/pmd/ruleset.xml`, with its reason there.
 - Repeating the same suppression means the rule or the design is wrong. Raise it instead
   of adding another one. *(reviewer)*
 - A shortcut taken on purpose (out of scope, time-boxed) goes into "Known limitations" in

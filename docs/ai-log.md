@@ -32,6 +32,8 @@ verified, not just accepted.
 | 12 | 2026-12-20 | `Write(...)` deny rules that match nothing | Main agent (draft settings) | Claude Code's own settings warning |
 | 13 | 2026-12-20 | Reviewer prompts tied to Claude, the booking domain and a copy of the rules | Main agent (reviewer drafts) | Author; review subagents |
 | 14 | 2026-12-20 | OpenAPI texts citing internal spec IDs | Main agent (draft guidelines) | Author, on comparing with earlier review practice |
+| 15 | 2026-12-21 | Request instant accepted without an offset | Main agent (slice S2) | Code review subagent; end-to-end test |
+| 16 | 2026-12-21 | PMD rule set drafted from memory | Main agent (draft rule set) | Main agent (checked the PMD docs and the code) |
 
 ---
 
@@ -257,3 +259,25 @@ verified, not just accepted.
   string with an offset; `rejectsStartGivenAsNumber` covers the case.
 - **Where it lives now:** `appointment/api/OffsetDateTimeText.java`,
   `RejectBookingIT`.
+
+## 16. PMD rule set drafted from memory
+
+- **Date:** 2026-12-21
+- **Proposal and source:** the main agent's first PMD proposal included rules deprecated
+  in PMD 7 (`UnnecessaryLocalBeforeReturn`, `AvoidCatchingThrowable`,
+  `AvoidCatchingNPE`), a `ShortVariable` / `ShortMethodName` minimum that would have
+  flagged `id` and `of()`, an entity factory that kept the 9-parameter constructor it was
+  meant to remove, and a wrong count of the rules it listed.
+- **How it was caught:** before adoption the main agent checked each rule against the
+  PMD 7 rule documentation and each threshold against the existing code; installing
+  PMD 7.30.0 then showed one more rule (`AvoidCatchingGenericException`) under a
+  deprecated category path. An audit of overlaps with the other gates then found 14
+  rules to drop: seven that Error Prone already fails on, three that punish
+  readable code (an exhaustive switch, a chain of guard clauses, checks in their
+  specified order), and four that trade readability for brevity or a merged condition.
+- **Fix:** deprecated rules left out with a reason, both minimums set to 2, the
+  constructor replaced by `AppointmentEntity.confirmed(booking, pair)` over the
+  protected no-argument constructor, the category path corrected, and the set cut from
+  39 to 25 rules, each removal explained in the rule set.
+- **Where it lives now:** `config/pmd/ruleset.xml`, `build.gradle.kts`,
+  `appointment/infrastructure/AppointmentEntity.java`.

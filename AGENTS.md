@@ -14,7 +14,7 @@ exclusion constraints are the final guard against double booking.
 
 | Purpose | Command |
 |---|---|
-| Everything (format check, compile with Error Prone, all tests, ArchUnit) | `./gradlew check` |
+| Everything (format check, compile with Error Prone, PMD, all tests, ArchUnit) | `./gradlew check` |
 | Fix formatting | `./gradlew spotlessApply` |
 | One test class | `./gradlew test --tests '*BookAppointmentIT'` |
 | Run locally with demo data | `docker compose up --build` |
@@ -97,6 +97,6 @@ against double booking. Never remove, weaken or bypass them.
 
 Anything under `.claude/` (settings, hooks, the reviewers), `.github/workflows/**`, and
 `src/test/**/architecture/ArchitectureTest.java`. In `build.gradle.kts` you may add
-dependencies, but never relax a quality setting (compiler flags, Error Prone, NullAway,
+dependencies, but never relax a quality setting (compiler flags, Error Prone, NullAway, PMD,
 Spotless, test inclusion) without asking first. If a gate blocks you, stop and explain why
 it should change.

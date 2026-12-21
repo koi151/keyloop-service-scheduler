@@ -54,19 +54,10 @@ class OpenApiConfig {
     problem.addProperty(
         "instance",
         new StringSchema().format("uri-reference").description("Path of the request that failed."));
-    ObjectSchema invalidField = new ObjectSchema();
-    invalidField.addProperty(
-        "field",
-        new StringSchema()
-            .description(
-                "Property or path parameter name, or `body` if the body is not a JSON object."));
-    invalidField.addProperty(
-        "message", new StringSchema().description("What is wrong with the value."));
-    invalidField.setRequired(List.of("field", "message"));
     problem.addProperty(
         "errors",
         new ArraySchema()
-            .items(invalidField)
+            .items(invalidFieldSchema())
             .description(
                 "Only with `invalid-request`: every missing field; when a value cannot be parsed, possibly only that field."));
     problem.addProperty(
@@ -77,5 +68,19 @@ class OpenApiConfig {
     problem.setRequired(List.of("type", "title", "status"));
     problem.setAdditionalProperties(true);
     return openApi -> openApi.getComponents().addSchemas("ProblemDetail", problem);
+  }
+
+  /** One entry of the {@code errors} member. */
+  private static ObjectSchema invalidFieldSchema() {
+    ObjectSchema invalidField = new ObjectSchema();
+    invalidField.addProperty(
+        "field",
+        new StringSchema()
+            .description(
+                "Property or path parameter name, or `body` if the body is not a JSON object."));
+    invalidField.addProperty(
+        "message", new StringSchema().description("What is wrong with the value."));
+    invalidField.setRequired(List.of("field", "message"));
+    return invalidField;
   }
 }

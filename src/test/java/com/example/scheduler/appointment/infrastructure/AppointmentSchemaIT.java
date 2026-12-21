@@ -9,6 +9,7 @@ import com.example.scheduler.support.PostgresContainer;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -235,7 +236,7 @@ class AppointmentSchemaIT {
   }
 
   private static String randomVin() {
-    return UUID.randomUUID().toString().replace("-", "").substring(0, 17).toUpperCase();
+    return UUID.randomUUID().toString().replace("-", "").substring(0, 17).toUpperCase(Locale.ROOT);
   }
 
   /** The driver's error under Spring's translated exception, so SQLState can be asserted. */

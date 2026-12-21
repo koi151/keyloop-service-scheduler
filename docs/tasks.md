@@ -12,12 +12,13 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - Every slice's Done checklist includes these common items:
   - tests named by behaviour (e.g. `rejectsBookingWhenNoQualifiedTechnicianIsFree`),
     not by ticket or slice;
-  - `./gradlew check` green (format, Error Prone, NullAway on `appointment.domain`,
-    unit, integration, ArchUnit, contract tests);
+  - `./gradlew check` green (format, compiler and Error Prone warnings in main and test
+    code, NullAway on `appointment.domain`, PMD on `src/main`, unit, integration,
+    ArchUnit, contract tests);
   - `spec.md` and `docs/openapi.yaml` updated in the same commit when behaviour or the
     API changes;
   - an entry in `ai-log.md` if the AI got something wrong in this slice;
-  - Tests and Docs reviews done (`review.md`), each finding fixed or answered.
+  - Code, Tests and Docs reviews done (`review.md`), each finding fixed or answered.
 
 **Overview**
 

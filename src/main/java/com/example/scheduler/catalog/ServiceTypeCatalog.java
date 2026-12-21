@@ -21,6 +21,8 @@ public class ServiceTypeCatalog {
   public Optional<ServiceTypeSummary> findById(UUID id) {
     return repository
         .findById(id)
-        .map(e -> new ServiceTypeSummary(e.id(), Duration.ofMinutes(e.durationMinutes())));
+        .map(serviceType ->
+            new ServiceTypeSummary(
+                serviceType.id(), Duration.ofMinutes(serviceType.durationMinutes())));
   }
 }

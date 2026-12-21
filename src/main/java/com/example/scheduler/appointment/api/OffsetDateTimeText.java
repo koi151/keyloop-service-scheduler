@@ -20,7 +20,7 @@ final class OffsetDateTimeText extends ValueDeserializer<OffsetDateTime> {
     }
     try {
       return OffsetDateTime.parse(parser.getString());
-    } catch (DateTimeParseException e) {
+    } catch (DateTimeParseException _) {
       return context.reportInputMismatch(OffsetDateTime.class, "date-time without offset");
     }
   }

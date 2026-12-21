@@ -34,8 +34,8 @@ finding: the code explains itself poorly.
      (LSP) over text search when the tool offers it;
    - **anything else:** do not open it.
 3. Do not build, run tests, edit or commit. `./gradlew check` already ran: do not report
-   what it enforces (format, compiler and Error Prone warnings, NullAway, ArchUnit,
-   failing tests). Look for what those tools cannot see.
+   what it enforces (format, compiler and Error Prone warnings in main and test code,
+   NullAway, PMD, ArchUnit, failing tests). Look for what those tools cannot see.
 4. Look rules up in the documents for each finding; do not rely on memory of them.
 
 Unfinished code is fine when it is marked `TODO: <what replaces it>` and its tests
@@ -51,6 +51,8 @@ exist. In test-first work the tests may be red against a stub: judge what they a
    parts that live in code: paths, responses, validation on DTOs), §7 Suppressions.
 4. A change to anything in AGENTS.md *Files you must not change* is always High; work
    outside the slice (AGENTS.md step 5) is a finding.
+5. Read each changed method against guidelines §2 *Readable names and story-like
+   methods*; PMD already checks size and complexity.
 
 **Tests** (tests added or changed, and tests of production code the change modifies)
 1. List the acceptance criteria the change touches (`spec.md` §5, §6, §8) and check

@@ -4,8 +4,11 @@ import com.example.scheduler.appointment.domain.Appointment;
 import com.example.scheduler.appointment.domain.AppointmentId;
 import com.example.scheduler.appointment.domain.AppointmentStatus;
 import com.example.scheduler.appointment.domain.BayId;
+import com.example.scheduler.appointment.domain.BookingRequest;
 import com.example.scheduler.appointment.domain.CustomerId;
 import com.example.scheduler.appointment.domain.DealershipId;
+import com.example.scheduler.appointment.domain.PlannedBooking;
+import com.example.scheduler.appointment.domain.ResourcePair;
 import com.example.scheduler.appointment.domain.ServiceTypeId;
 import com.example.scheduler.appointment.domain.TechnicianId;
 import com.example.scheduler.appointment.domain.TimeSlot;
@@ -60,25 +63,20 @@ class AppointmentEntity {
 
   protected AppointmentEntity() {}
 
-  AppointmentEntity(
-      UUID dealershipId,
-      UUID customerId,
-      UUID vehicleId,
-      UUID serviceTypeId,
-      UUID serviceBayId,
-      UUID technicianId,
-      Instant startAt,
-      Instant endAt,
-      AppointmentStatus status) {
-    this.dealershipId = dealershipId;
-    this.customerId = customerId;
-    this.vehicleId = vehicleId;
-    this.serviceTypeId = serviceTypeId;
-    this.serviceBayId = serviceBayId;
-    this.technicianId = technicianId;
-    this.startAt = startAt;
-    this.endAt = endAt;
-    this.status = status;
+  /** A confirmed appointment for the planned booking on the chosen bay and technician. */
+  static AppointmentEntity confirmed(PlannedBooking booking, ResourcePair pair) {
+    BookingRequest request = booking.request();
+    AppointmentEntity entity = new AppointmentEntity();
+    entity.dealershipId = request.dealershipId().value();
+    entity.customerId = request.customerId().value();
+    entity.vehicleId = request.vehicleId().value();
+    entity.serviceTypeId = request.serviceTypeId().value();
+    entity.serviceBayId = pair.bayId().value();
+    entity.technicianId = pair.technicianId().value();
+    entity.startAt = booking.slot().start();
+    entity.endAt = booking.slot().end();
+    entity.status = AppointmentStatus.CONFIRMED;
+    return entity;
   }
 
   Appointment toDomain() {

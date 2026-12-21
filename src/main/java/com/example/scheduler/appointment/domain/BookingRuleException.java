@@ -36,9 +36,13 @@ public final class BookingRuleException extends ProblemException {
   }
 
   /** BR-6. */
-  public static BookingRuleException vehicleNotOwned(VehicleId vehicle, CustomerId customer) {
+  public static BookingRuleException vehicleNotOwned(VehicleId vehicleId, CustomerId customerId) {
     return new BookingRuleException(
         VEHICLE_NOT_OWNED,
-        "Vehicle " + vehicle.value() + " does not belong to customer " + customer.value() + ".");
+        "Vehicle "
+            + vehicleId.value()
+            + " does not belong to customer "
+            + customerId.value()
+            + ".");
   }
 }

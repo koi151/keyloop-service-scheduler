@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="Service Scheduler clean code"
+    xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+
+  <description>
+    Clean-code checks for src/main: size, complexity, naming, redundancy, design and error
+    handling (docs/engineering-guidelines.md Section 2). Formatting belongs to Spotless, bugs
+    to Error Prone and NullAway; this set only covers what those do not.
+
+    Deliberately left out:
+    - UnnecessaryLocalBeforeReturn, AvoidCatchingThrowable, AvoidCatchingNPE: deprecated in PMD 7.
+    - LongVariable, ShortClassName, OnlyOneReturn: they punish descriptive names and guard clauses.
+    - GodClass, TooManyMethods, DataClass: noisy on records, entities and Spring configuration;
+      size is bounded by NcssCount and the complexity rules instead.
+    - Formatting rules: Spotless owns the layout.
+    - AvoidLiteralsInIfCondition, ConfusingTernary: they flag readable code such as `x != null`.
+    - UnusedPrivateField, UnusedPrivateMethod, UnusedFormalParameter, UnusedLocalVariable,
+      UnusedAssignment: Error Prone UnusedVariable / UnusedMethod already fail compileJava.
+    - EmptyCatchBlock: Error Prone EmptyCatch already fails compileJava.
+    - LooseCoupling: Error Prone NonApiType already fails compileJava.
+    - CyclomaticComplexity: each `case` counts, so a required exhaustive switch trips it.
+    - NPathComplexity: a chain of guard clauses reaches it while still easy to read.
+    - PrematureDeclaration: low value, and it pushes to reorder checks whose order is specified.
+    - SimplifyBooleanReturns, SimplifyBooleanExpressions, SimplifiedTernary: the shortest form
+      is not always the most readable one.
+    - CollapsibleIfStatements: two separate `if`s can read better than one merged condition.
+  </description>
+
+  <!-- Size and complexity -->
+  <rule ref="category/java/design.xml/ExcessiveParameterList">
+    <properties>
+      <property name="minimum" value="7"/>
+    </properties>
+  </rule>
+  <rule ref="category/java/design.xml/NcssCount">
+    <properties>
+      <property name="methodReportLevel" value="30"/>
+      <property name="classReportLevel" value="400"/>
+    </properties>
+  </rule>
+  <rule ref="category/java/design.xml/CognitiveComplexity">
+    <properties>
+      <property name="reportLevel" value="15"/>
+    </properties>
+  </rule>
+  <rule ref="category/java/design.xml/AvoidDeeplyNestedIfStmts">
+    <properties>
+      <property name="problemDepth" value="3"/>
+    </properties>
+  </rule>
+
+  <!-- Naming -->
+  <rule ref="category/java/codestyle.xml/ShortVariable">
+    <properties>
+      <property name="minimum" value="2"/>
+    </properties>
+  </rule>
+  <rule ref="category/java/codestyle.xml/ShortMethodName">
+    <properties>
+      <property name="minimum" value="2"/>
+    </properties>
+  </rule>
+  <rule ref="category/java/codestyle.xml/LinguisticNaming"/>
+  <rule ref="category/java/codestyle.xml/ClassNamingConventions"/>
+  <rule ref="category/java/codestyle.xml/MethodNamingConventions"/>
+  <!-- Loggers are constants, so the default constant pattern already asks for LOG. -->
+  <rule ref="category/java/codestyle.xml/FieldNamingConventions"/>
+  <rule ref="category/java/codestyle.xml/FormalParameterNamingConventions"/>
+  <rule ref="category/java/codestyle.xml/LocalVariableNamingConventions"/>
+
+  <!-- Redundancy -->
+  <rule ref="category/java/design.xml/UselessOverridingMethod"/>
+  <rule ref="category/java/codestyle.xml/UnnecessaryFullyQualifiedName"/>
+  <rule ref="category/java/codestyle.xml/UnnecessaryModifier"/>
+  <rule ref="category/java/codestyle.xml/UnnecessaryReturn"/>
+
+  <!-- Design -->
+  <rule ref="category/java/errorprone.xml/AvoidDuplicateLiterals">
+    <properties>
+      <property name="maxDuplicateLiterals" value="4"/>
+      <property name="skipAnnotations" value="true"/>
+    </properties>
+  </rule>
+  <rule ref="category/java/design.xml/ImmutableField">
+    <properties>
+      <!-- Hibernate writes entity and embeddable fields by reflection, so they cannot be final. -->
+      <property name="violationSuppressXPath"
+          value="./ancestor::ClassDeclaration[pmd-java:hasAnnotation('jakarta.persistence.Entity') or pmd-java:hasAnnotation('jakarta.persistence.Embeddable')]"/>
+    </properties>
+  </rule>
+  <rule ref="category/java/design.xml/SingularField"/>
+  <rule ref="category/java/bestpractices.xml/AvoidReassigningParameters"/>
+
+  <!-- Errors -->
+  <rule ref="category/java/bestpractices.xml/PreserveStackTrace"/>
+  <rule ref="category/java/errorprone.xml/AvoidCatchingGenericException"/>
+  <rule ref="category/java/design.xml/AvoidThrowingRawExceptionTypes"/>
+  <rule ref="category/java/design.xml/AvoidRethrowingException"/>
+  <rule ref="category/java/errorprone.xml/ReturnEmptyCollectionRatherThanNull"/>
+</ruleset>

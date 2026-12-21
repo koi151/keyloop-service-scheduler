@@ -56,10 +56,10 @@ class SqlFreePairFinder implements FreePairFinder {
         // The PostgreSQL driver binds OffsetDateTime, not Instant, as timestamptz.
         .param("start", OffsetDateTime.ofInstant(slot.start(), ZoneOffset.UTC))
         .param("end", OffsetDateTime.ofInstant(slot.end(), ZoneOffset.UTC))
-        .query((rs, row) ->
+        .query((resultSet, rowNumber) ->
             new ResourcePair(
-                new BayId(rs.getObject("bay_id", UUID.class)),
-                new TechnicianId(rs.getObject("technician_id", UUID.class))))
+                new BayId(resultSet.getObject("bay_id", UUID.class)),
+                new TechnicianId(resultSet.getObject("technician_id", UUID.class))))
         .optional();
   }
 }

@@ -24,6 +24,8 @@ public class CustomerDirectory {
 
   /** The vehicle with this id, or empty if there is none. */
   public Optional<VehicleSummary> findVehicle(UUID id) {
-    return vehicles.findById(id).map(v -> new VehicleSummary(v.id(), v.customerId()));
+    return vehicles
+        .findById(id)
+        .map(vehicle -> new VehicleSummary(vehicle.id(), vehicle.customerId()));
   }
 }

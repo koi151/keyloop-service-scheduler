@@ -367,7 +367,8 @@ retry of a successful request would be rejected as `vehicle-already-booked`.
 | JUnit 6 (Jupiter), Testcontainers 2 (`postgres:16`) | Integration and concurrency tests run against real PostgreSQL, since the core guarantee lives in PostgreSQL features that an in-memory database cannot fake. |
 | ArchUnit | Enforces module boundaries, no cycles and layer rules as tests, so the architecture cannot drift silently. |
 | Spotless | One formatting standard, checked in `check`; no style debates in review. |
-| Error Prone + NullAway | Error Prone catches common bug patterns in all code at compile time; NullAway checks null safety in `appointment.domain`, where the booking rules live. |
+| Error Prone + NullAway | Error Prone catches common bug patterns at compile time, and any compiler or Error Prone warning fails the build in main and test code alike; NullAway checks null safety in `appointment.domain`, where the booking rules live. |
+| PMD | Puts numbers on size, complexity, naming and redundancy in production code (`config/pmd/ruleset.xml`), so those parts of the clean-code rules are not left to review alone. |
 | springdoc-openapi | Code-first OpenAPI and Swagger UI; the committed `docs/openapi.yaml` is compared with the generated document in a test, so docs cannot drift. |
 | Micrometer, Actuator, OpenTelemetry bridge | Standard metrics and tracing for Spring Boot, exportable to Prometheus and any OTLP backend. |
 | Docker Compose | One command starts PostgreSQL and the app (with healthcheck) for the demo. |
@@ -377,9 +378,9 @@ Major versions are chosen here; exact versions of every library are pinned in th
 and verified to work together in slice S0. At bootstrap (2026-12-20) these were Gradle
 9.9.4, Spring Boot 4.2.1 (which manages Flyway 12, JUnit 6.1, Testcontainers 2.0 and the
 PostgreSQL driver), springdoc-openapi 3.3.0, Error Prone 2.54.0, NullAway 0.14.4,
-ArchUnit 1.5.1 and Spotless 8.12.0; `build.gradle.kts` is the source of truth. The JVM
-runs in UTC for tests and `bootRun`, because the JDBC driver passes the JVM's zone to
-PostgreSQL, which rejects some host zone names.
+ArchUnit 1.5.1 and Spotless 8.12.0; PMD 7.30.0 was added later. `build.gradle.kts` is the
+source of truth. The JVM runs in UTC for tests and `bootRun`, because the JDBC driver
+passes the JVM's zone to PostgreSQL, which rejects some host zone names.
 
 ---
 

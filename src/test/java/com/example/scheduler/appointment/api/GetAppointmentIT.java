@@ -93,5 +93,6 @@ class GetAppointmentIT {
     DocumentContext body = JsonPath.parse(response.body());
     assertThat(body.read("$.type", String.class)).isEqualTo("/problems/invalid-request");
     assertThat(body.read("$.errors[0].field", String.class)).isEqualTo("id");
+    assertThat(body.read("$.errors[0].message", String.class)).isEqualTo("must be a UUID");
   }
 }

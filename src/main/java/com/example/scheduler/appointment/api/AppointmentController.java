@@ -73,7 +73,7 @@ class AppointmentController {
               + " the customer or vehicle.",
       content =
           @Content(
-              mediaType = "application/problem+json",
+              mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
               schema = @Schema(implementation = ProblemDetail.class),
               examples = {
                 @ExampleObject(
@@ -138,7 +138,7 @@ class AppointmentController {
               + " Fix the id; retrying will not help.",
       content =
           @Content(
-              mediaType = "application/problem+json",
+              mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
               schema = @Schema(implementation = ProblemDetail.class),
               examples =
                   @ExampleObject(
@@ -173,7 +173,7 @@ class AppointmentController {
               + " names the field `id`. Fix the id.",
       content =
           @Content(
-              mediaType = "application/problem+json",
+              mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
               schema = @Schema(implementation = ProblemDetail.class),
               examples =
                   @ExampleObject(
@@ -196,7 +196,7 @@ class AppointmentController {
               + " will not help.",
       content =
           @Content(
-              mediaType = "application/problem+json",
+              mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
               schema = @Schema(implementation = ProblemDetail.class),
               examples =
                   @ExampleObject(

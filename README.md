@@ -15,7 +15,7 @@ constraints are the final guard against double booking. Design documents are in
 ## Build, test, run
 
 ```bash
-./gradlew check                 # format check, Error Prone + NullAway, all tests, ArchUnit
+./gradlew check                 # format check, Error Prone + NullAway, PMD, all tests, ArchUnit
 ./gradlew spotlessApply         # fix formatting
 docker compose up --build       # app + PostgreSQL 16 with the demo profile, on :8080
 curl localhost:8080/actuator/health
