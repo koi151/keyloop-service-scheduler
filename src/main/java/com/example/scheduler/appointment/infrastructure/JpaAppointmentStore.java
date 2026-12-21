@@ -3,6 +3,8 @@ package com.example.scheduler.appointment.infrastructure;
 import com.example.scheduler.appointment.domain.Appointment;
 import com.example.scheduler.appointment.domain.AppointmentId;
 import com.example.scheduler.appointment.domain.AppointmentStore;
+import com.example.scheduler.appointment.domain.IdempotencyKey;
+import com.example.scheduler.appointment.domain.KeyedAppointment;
 import com.example.scheduler.appointment.domain.PlannedBooking;
 import com.example.scheduler.appointment.domain.ResourcePair;
 import com.example.scheduler.appointment.domain.TimeSlot;
@@ -36,6 +38,11 @@ class JpaAppointmentStore implements AppointmentStore {
   @Override
   public Optional<Appointment> findById(AppointmentId id) {
     return repository.findById(id.value()).map(AppointmentEntity::toDomain);
+  }
+
+  @Override
+  public Optional<KeyedAppointment> findByKey(IdempotencyKey key) {
+    return repository.findByIdempotencyKey(key.value()).map(AppointmentEntity::toKeyedDomain);
   }
 
   @Override

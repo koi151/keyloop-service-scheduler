@@ -9,6 +9,7 @@ import com.example.scheduler.appointment.domain.BayId;
 import com.example.scheduler.appointment.domain.BookingRequest;
 import com.example.scheduler.appointment.domain.CustomerId;
 import com.example.scheduler.appointment.domain.DealershipId;
+import com.example.scheduler.appointment.domain.IdempotencyKey;
 import com.example.scheduler.appointment.domain.IdempotencyKeyConflictException;
 import com.example.scheduler.appointment.domain.PlannedBooking;
 import com.example.scheduler.appointment.domain.ResourcePair;
@@ -101,28 +102,29 @@ class DatabaseConflictsIT {
         .isInstanceOf(VehicleAlreadyBookedException.class)
         .hasCauseInstanceOf(DataIntegrityViolationException.class);
 
-    // TODO: insert through the store once it writes the key (S6); until then plain SQL.
-    insertWithKey("key-1", firstBay, "2030-01-08T10:00:00Z");
-    DataIntegrityViolationException repeatedKey =
-        catchThrowableOfType(
-            DataIntegrityViolationException.class,
-            () -> insertWithKey("key-1", secondBay, "2030-01-09T10:00:00Z"));
-    assertThat(
-            DatabaseConflicts.toDomainException(
-                repeatedKey, booking(otherVehicle), new ResourcePair(secondBay, secondTechnician)))
+    IdempotencyKey key = new IdempotencyKey("key-1");
+    PlannedBooking first = bookingAt(otherVehicle, "2030-01-08T10:00:00Z");
+    appointments.insert(first.withKey(key), new ResourcePair(firstBay, firstTechnician));
+    PlannedBooking second = bookingAt(otherVehicle, "2030-01-09T10:00:00Z");
+    assertThatThrownBy(() ->
+            appointments.insert(second.withKey(key), new ResourcePair(secondBay, secondTechnician)))
         .isInstanceOf(IdempotencyKeyConflictException.class)
-        .hasCause(repeatedKey);
+        .hasCauseInstanceOf(DataIntegrityViolationException.class);
     assertThat(fixture.appointmentCount()).isEqualTo(2);
   }
 
   private PlannedBooking booking(VehicleId vehicleId) {
+    return bookingAt(vehicleId, TEN.toString());
+  }
+
+  private PlannedBooking bookingAt(VehicleId vehicleId, String startAt) {
     return PlannedBooking.of(
         new BookingRequest(
             new CustomerId(fixture.customerId),
             vehicleId,
             new ServiceTypeId(fixture.serviceTypeId),
             new DealershipId(fixture.dealershipId),
-            TEN),
+            Instant.parse(startAt)),
         Duration.ofMinutes(60));
   }
 
@@ -158,23 +160,5 @@ class DatabaseConflictsIT {
       jdbc.execute("DROP TRIGGER test_abort_insert ON appointment");
       jdbc.execute("DROP FUNCTION test_abort_insert()");
     }
-  }
-
-  private void insertWithKey(String key, BayId bay, String startAt) {
-    jdbc.update(
-        "INSERT INTO appointment (dealership_id, customer_id, vehicle_id, service_type_id,"
-            + " service_bay_id, technician_id, start_at, end_at, idempotency_key,"
-            + " request_fingerprint)"
-            + " VALUES (?, ?, ?, ?, ?, ?, CAST(? AS timestamptz),"
-            + " CAST(? AS timestamptz) + interval '1 hour', ?, 'fingerprint')",
-        fixture.dealershipId,
-        fixture.customerId,
-        otherVehicle.value(),
-        fixture.serviceTypeId,
-        bay.value(),
-        secondTechnician.value(),
-        startAt,
-        startAt,
-        key);
   }
 }

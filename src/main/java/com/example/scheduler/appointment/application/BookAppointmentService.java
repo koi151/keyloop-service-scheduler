@@ -6,6 +6,10 @@ import com.example.scheduler.appointment.domain.BookingRequest;
 import com.example.scheduler.appointment.domain.BookingRules;
 import com.example.scheduler.appointment.domain.CustomerId;
 import com.example.scheduler.appointment.domain.DealershipId;
+import com.example.scheduler.appointment.domain.IdempotencyKey;
+import com.example.scheduler.appointment.domain.IdempotencyKeyConflictException;
+import com.example.scheduler.appointment.domain.IdempotencyKeyReusedException;
+import com.example.scheduler.appointment.domain.KeyedRequest;
 import com.example.scheduler.appointment.domain.OpeningHours;
 import com.example.scheduler.appointment.domain.OpeningWindow;
 import com.example.scheduler.appointment.domain.PlannedBooking;
@@ -21,6 +25,7 @@ import com.example.scheduler.catalog.ServiceTypeCatalog;
 import com.example.scheduler.catalog.ServiceTypeSummary;
 import com.example.scheduler.customer.CustomerDirectory;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,10 +66,44 @@ public class BookAppointmentService {
   }
 
   /**
-   * Checks existence, the booking rules and the vehicle, in the order of spec Section 6.1, then
-   * books.
+   * Books the request, in the order of checks of spec Section 6.1. With an idempotency key, an
+   * appointment already booked under it is returned instead (BR-11): looked up first, and again
+   * before any 409, since a concurrent twin may have just taken the slot or the vehicle
+   * (system-design.md Section 6.5).
    */
-  public Appointment book(BookingRequest request) {
+  public BookingResult book(BookingRequest request, Optional<IdempotencyKey> key) {
+    Optional<KeyedRequest> keyed = key.map(present -> KeyedRequest.of(present, request));
+    Optional<Appointment> earlier = keyed.flatMap(this::bookedUnderKey);
+    if (earlier.isPresent()) {
+      return new BookingResult.Replayed(earlier.get());
+    }
+    try {
+      return new BookingResult.Created(bookNew(request, key));
+    } catch (VehicleAlreadyBookedException
+        | SlotUnavailableException
+        | IdempotencyKeyConflictException conflict) {
+      return new BookingResult.Replayed(
+          keyed.flatMap(this::bookedUnderKey).orElseThrow(() -> conflict));
+    }
+  }
+
+  /**
+   * The appointment booked under the request's key, if the same request booked it; 422 if a
+   * different request did.
+   */
+  private Optional<Appointment> bookedUnderKey(KeyedRequest keyed) {
+    return appointments
+        .findByKey(keyed.key())
+        .map(stored -> {
+          if (!stored.fingerprint().equals(keyed.fingerprint())) {
+            throw new IdempotencyKeyReusedException();
+          }
+          return stored.appointment();
+        });
+  }
+
+  /** Checks existence, the booking rules and the vehicle, then reserves a bay and technician. */
+  private Appointment bookNew(BookingRequest request, Optional<IdempotencyKey> key) {
     DealershipHours dealership = findDealership(request.dealershipId());
     ServiceTypeSummary serviceType = findServiceType(request.serviceTypeId());
     checkCustomerExists(request.customerId());
@@ -76,8 +115,9 @@ public class BookAppointmentService {
             openingHours(dealership),
             vehicleOwner,
             clock.instant());
-    checkVehicleIsFree(booking);
-    return reserveWithinAttempts(booking);
+    PlannedBooking toStore = key.map(booking::withKey).orElse(booking);
+    checkVehicleIsFree(toStore);
+    return reserveWithinAttempts(toStore);
   }
 
   /** BR-7, before any attempt. */
@@ -92,8 +132,6 @@ public class BookAppointmentService {
    * Tries up to {@link #MAX_ATTEMPTS} times, each in a new transaction that sees the bookings that
    * won the earlier races. Only a lost race is retried; any other outcome ends the loop.
    */
-  // TODO: answer IdempotencyKeyConflictException and every 409 of a keyed request by looking the
-  //  key up again (system-design.md Section 6.5, slice S6)
   private Appointment reserveWithinAttempts(PlannedBooking booking) {
     for (int attemptNumber = 1; attemptNumber <= MAX_ATTEMPTS; attemptNumber++) {
       try {

@@ -7,14 +7,21 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -43,10 +50,7 @@ class ProblemDetailsHandler {
   ResponseEntity<ProblemDetail> invalidFields(MethodArgumentNotValidException exception) {
     return invalidRequest(
         exception.getBindingResult().getFieldErrors().stream()
-            .map(error ->
-                new InvalidField(
-                    error.getField(),
-                    Objects.requireNonNullElse(error.getDefaultMessage(), "is invalid")))
+            .map(error -> new InvalidField(error.getField(), messageOf(error)))
             .sorted(Comparator.comparing(InvalidField::field))
             .toList());
   }
@@ -68,6 +72,42 @@ class ProblemDetailsHandler {
         List.of(
             new InvalidField(
                 exception.getName(), invalidValueMessage(exception.getRequiredType()))));
+  }
+
+  /**
+   * A constraint on a header failed, such as the length of {@code Idempotency-Key}. Spring then
+   * validates the {@code @Valid} body in the same pass, so its field errors arrive here too.
+   */
+  @ExceptionHandler(HandlerMethodValidationException.class)
+  ResponseEntity<ProblemDetail> invalidParameters(HandlerMethodValidationException exception) {
+    return invalidRequest(
+        exception.getParameterValidationResults().stream()
+            .flatMap(ProblemDetailsHandler::fieldsOf)
+            .sorted(Comparator.comparing(InvalidField::field))
+            .toList());
+  }
+
+  private static Stream<InvalidField> fieldsOf(ParameterValidationResult result) {
+    if (result instanceof ParameterErrors body) {
+      return body.getFieldErrors().stream()
+          .map(error -> new InvalidField(error.getField(), messageOf(error)));
+    }
+    String name = parameterName(result.getMethodParameter());
+    return result.getResolvableErrors().stream()
+        .map(error -> new InvalidField(name, messageOf(error)));
+  }
+
+  private static String messageOf(MessageSourceResolvable error) {
+    return Objects.requireNonNullElse(error.getDefaultMessage(), "is invalid");
+  }
+
+  /** The name the client used: the header's name for a header, else the parameter's. */
+  private static String parameterName(MethodParameter parameter) {
+    RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
+    if (header != null && !header.name().isEmpty()) {
+      return header.name();
+    }
+    return Objects.requireNonNullElse(parameter.getParameterName(), "parameter");
   }
 
   /** The path of the property Jackson could not read, its names joined by dots. */

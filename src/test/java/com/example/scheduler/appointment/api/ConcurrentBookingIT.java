@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -106,7 +107,9 @@ class ConcurrentBookingIT {
 
     List<HttpResponse<String>> responses =
         sendInParallel(
-            List.of(fixture.bookingJson(TEN), fixture.bookingJson("2030-01-07T10:30:00Z")));
+            List.of(
+                () -> api.postJson(PATH, fixture.bookingJson(TEN)),
+                () -> api.postJson(PATH, fixture.bookingJson("2030-01-07T10:30:00Z"))));
 
     assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(201, 409);
     assertThat(responses)
@@ -116,26 +119,65 @@ class ConcurrentBookingIT {
     assertThat(fixture.appointmentCount()).isEqualTo(1);
   }
 
-  /** Sends one booking per new vehicle, all for Monday 10:00, released at the same moment. */
-  private List<HttpResponse<String>> bookInParallel(int count) throws Exception {
-    List<String> bodies = new ArrayList<>();
-    for (int i = 0; i < count; i++) {
-      UUID vehicleId = fixture.addVehicle();
-      bodies.add(fixture.bookingJson(Map.of("vehicleId", vehicleId)));
-    }
-    return sendInParallel(bodies);
+  @Test
+  @DisplayName(
+      "AC-18: two identical requests with the same key in parallel: one appointment, one 201 and"
+          + " one 200 with the same id, no 409, no 5xx")
+  void parallelRequestsWithSameKeyCreateOneAppointment() throws Exception {
+    String key = "key-" + UUID.randomUUID();
+    String body = fixture.bookingJson(TEN);
+
+    List<HttpResponse<String>> responses =
+        sendInParallel(
+            List.of(() -> api.postJson(PATH, body, key), () -> api.postJson(PATH, body, key)));
+
+    assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(201, 200);
+    assertThat(read(responses.get(0), "$.id")).isEqualTo(read(responses.get(1), "$.id"));
+    assertThat(fixture.appointmentCount()).isEqualTo(1);
   }
 
-  /** Sends the bodies from one thread each, released at the same moment. */
-  private List<HttpResponse<String>> sendInParallel(List<String> bodies) throws Exception {
+  @Test
+  @DisplayName(
+      "BR-11: the same key with two different bodies in parallel, both bookable: one 201, one"
+          + " 422 idempotency-key-reused, one row")
+  void parallelRequestsWithSameKeyAndDifferentBodiesBookOnce() throws Exception {
+    String key = "key-" + UUID.randomUUID();
+
+    List<HttpResponse<String>> responses =
+        sendInParallel(
+            List.of(
+                () -> api.postJson(PATH, fixture.bookingJson(TEN), key),
+                () -> api.postJson(PATH, fixture.bookingJson("2030-01-07T14:00:00Z"), key)));
+
+    assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(201, 422);
+    assertThat(responses)
+        .filteredOn(response -> response.statusCode() == 422)
+        .allSatisfy(response ->
+            assertThat(read(response, "$.type")).isEqualTo("/problems/idempotency-key-reused"));
+    assertThat(fixture.appointmentCount()).isEqualTo(1);
+  }
+
+  /** Sends one booking per new vehicle, all for Monday 10:00, released at the same moment. */
+  private List<HttpResponse<String>> bookInParallel(int count) throws Exception {
+    List<Callable<HttpResponse<String>>> requests = new ArrayList<>();
+    for (int i = 0; i < count; i++) {
+      String body = fixture.bookingJson(Map.of("vehicleId", fixture.addVehicle()));
+      requests.add(() -> api.postJson(PATH, body));
+    }
+    return sendInParallel(requests);
+  }
+
+  /** Runs the requests from one thread each, released at the same moment. */
+  private static List<HttpResponse<String>> sendInParallel(
+      List<Callable<HttpResponse<String>>> requests) throws Exception {
     CountDownLatch start = new CountDownLatch(1);
-    try (ExecutorService pool = Executors.newFixedThreadPool(bodies.size())) {
+    try (ExecutorService pool = Executors.newFixedThreadPool(requests.size())) {
       List<Future<HttpResponse<String>>> futures = new ArrayList<>();
-      for (String body : bodies) {
+      for (Callable<HttpResponse<String>> request : requests) {
         futures.add(
             pool.submit(() -> {
               start.await();
-              return api.postJson(PATH, body);
+              return request.call();
             }));
       }
       start.countDown();

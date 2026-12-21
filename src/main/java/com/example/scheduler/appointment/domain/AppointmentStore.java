@@ -17,6 +17,12 @@ public interface AppointmentStore {
   Optional<Appointment> findById(AppointmentId id);
 
   /**
+   * The appointment stored with this idempotency key. Call it outside any transaction, so that it
+   * reads the rows committed by then, not an earlier snapshot (system-design.md Section 6.5).
+   */
+  Optional<KeyedAppointment> findByKey(IdempotencyKey key);
+
+  /**
    * Whether the vehicle has an active appointment overlapping the slot. A snapshot only: a
    * concurrent booking can still win, which {@link #insert} then reports.
    */

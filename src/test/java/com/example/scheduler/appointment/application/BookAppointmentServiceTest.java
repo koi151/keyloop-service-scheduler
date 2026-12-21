@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,7 +15,12 @@ import com.example.scheduler.appointment.domain.BayId;
 import com.example.scheduler.appointment.domain.BookingRequest;
 import com.example.scheduler.appointment.domain.CustomerId;
 import com.example.scheduler.appointment.domain.DealershipId;
+import com.example.scheduler.appointment.domain.IdempotencyKey;
+import com.example.scheduler.appointment.domain.IdempotencyKeyConflictException;
+import com.example.scheduler.appointment.domain.IdempotencyKeyReusedException;
+import com.example.scheduler.appointment.domain.KeyedAppointment;
 import com.example.scheduler.appointment.domain.PlannedBooking;
+import com.example.scheduler.appointment.domain.RequestFingerprint;
 import com.example.scheduler.appointment.domain.ResourcePair;
 import com.example.scheduler.appointment.domain.ServiceTypeId;
 import com.example.scheduler.appointment.domain.SlotTakenException;
@@ -39,19 +45,27 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * The retry loop around {@link BookingAttempt}, with the attempt replaced by a test double: lost
- * races cannot be produced on demand against a real database (spec AC-8).
+ * The retry loop around {@link BookingAttempt}, and the second idempotency look-up before a 409,
+ * with the attempt and the store replaced by test doubles: a lost race, or a twin request
+ * committing between the two look-ups, cannot be produced on demand against a real database (spec
+ * AC-8, system-design.md Section 6.5). The parallel HTTP tests cover the same paths without control
+ * over timing.
  */
 class BookAppointmentServiceTest {
 
   private static final Instant MONDAY_TEN = Instant.parse("2030-01-07T10:00:00Z");
+  private static final IdempotencyKey KEY = new IdempotencyKey("key-1");
 
   private final BookingAttempt attempt = mock(BookingAttempt.class);
+  private final AppointmentStore appointments = mock(AppointmentStore.class);
   private final BookingRequest request =
       new BookingRequest(
           new CustomerId(UUID.randomUUID()),
@@ -89,7 +103,7 @@ class BookAppointmentServiceTest {
             dealerships,
             serviceTypes,
             customers,
-            mock(AppointmentStore.class),
+            appointments,
             attempt,
             Clock.fixed(Instant.parse("2030-01-01T00:00:00Z"), ZoneOffset.UTC));
   }
@@ -100,7 +114,7 @@ class BookAppointmentServiceTest {
     Appointment booked = mock(Appointment.class);
     when(attempt.tryBook(any(PlannedBooking.class))).thenThrow(lostRace()).thenReturn(booked);
 
-    assertThat(service.book(request)).isSameAs(booked);
+    assertThat(service.book(request, Optional.empty()).appointment()).isSameAs(booked);
     verify(attempt, times(2)).tryBook(any(PlannedBooking.class));
   }
 
@@ -109,7 +123,7 @@ class BookAppointmentServiceTest {
   void givesUpAfterThreeLostRaces() {
     when(attempt.tryBook(any(PlannedBooking.class))).thenThrow(lostRace());
 
-    assertThatThrownBy(() -> service.book(request))
+    assertThatThrownBy(() -> service.book(request, Optional.empty()))
         .isInstanceOf(SlotUnavailableException.class)
         .hasMessageContaining("booked by other requests");
     verify(attempt, times(3)).tryBook(any(PlannedBooking.class));
@@ -123,7 +137,7 @@ class BookAppointmentServiceTest {
             SlotUnavailableException.noFreePair(
                 TimeSlot.starting(MONDAY_TEN, Duration.ofMinutes(60))));
 
-    assertThatThrownBy(() -> service.book(request))
+    assertThatThrownBy(() -> service.book(request, Optional.empty()))
         .isInstanceOf(SlotUnavailableException.class)
         .hasMessageStartingWith("No service bay");
     verify(attempt, times(1)).tryBook(any(PlannedBooking.class));
@@ -138,9 +152,66 @@ class BookAppointmentServiceTest {
             VehicleAlreadyBookedException.onInsert(
                 request.vehicleId(), TimeSlot.starting(MONDAY_TEN, Duration.ofMinutes(60)), null));
 
-    assertThatThrownBy(() -> service.book(request))
+    assertThatThrownBy(() -> service.book(request, Optional.empty()))
         .isInstanceOf(VehicleAlreadyBookedException.class);
     verify(attempt, times(1)).tryBook(any(PlannedBooking.class));
+  }
+
+  @Test
+  @DisplayName(
+      "BR-11: a twin with the same key booked the vehicle after the first look-up; the 409 is"
+          + " replaced by its appointment")
+  void replaysInsteadOfVehicleConflictForSameKey() {
+    Appointment twin = mock(Appointment.class);
+    when(appointments.findByKey(KEY))
+        .thenReturn(Optional.empty())
+        .thenReturn(Optional.of(new KeyedAppointment(twin, RequestFingerprint.of(request))));
+    when(appointments.vehicleIsBooked(any(VehicleId.class), any(TimeSlot.class))).thenReturn(true);
+
+    BookingResult result = service.book(request, Optional.of(KEY));
+
+    assertThat(result).isEqualTo(new BookingResult.Replayed(twin));
+    verify(attempt, never()).tryBook(any(PlannedBooking.class));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("attemptConflicts")
+  @DisplayName(
+      "BR-11: an attempt ending in a conflict re-reads the key and returns the twin's"
+          + " appointment")
+  void replaysInsteadOfAttemptConflictForSameKey(RuntimeException conflict) {
+    Appointment twin = mock(Appointment.class);
+    when(appointments.findByKey(KEY))
+        .thenReturn(Optional.empty())
+        .thenReturn(Optional.of(new KeyedAppointment(twin, RequestFingerprint.of(request))));
+    when(attempt.tryBook(any(PlannedBooking.class))).thenThrow(conflict);
+
+    assertThat(service.book(request, Optional.of(KEY))).isEqualTo(new BookingResult.Replayed(twin));
+  }
+
+  @Test
+  @DisplayName(
+      "BR-11: a request with a different body stored the key after the first look-up; the 409"
+          + " becomes idempotency-key-reused, never someone else's appointment")
+  void rejectsReusedKeyFoundAfterConflict() {
+    when(appointments.findByKey(KEY))
+        .thenReturn(Optional.empty())
+        .thenReturn(
+            Optional.of(
+                new KeyedAppointment(
+                    mock(Appointment.class), new RequestFingerprint("other-request"))));
+    when(appointments.vehicleIsBooked(any(VehicleId.class), any(TimeSlot.class))).thenReturn(true);
+
+    assertThatThrownBy(() -> service.book(request, Optional.of(KEY)))
+        .isInstanceOf(IdempotencyKeyReusedException.class);
+  }
+
+  static Stream<RuntimeException> attemptConflicts() {
+    TimeSlot slot = TimeSlot.starting(MONDAY_TEN, Duration.ofMinutes(60));
+    return Stream.of(
+        SlotUnavailableException.noFreePair(slot),
+        VehicleAlreadyBookedException.onInsert(new VehicleId(UUID.randomUUID()), slot, null),
+        new IdempotencyKeyConflictException(null));
   }
 
   private static SlotTakenException lostRace() {

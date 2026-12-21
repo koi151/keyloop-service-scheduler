@@ -164,21 +164,21 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - **ACs covered.** AC-15 (empty or too long key), AC-16, AC-17, AC-18, AC-20.
 - **Depends on.** S5.
 - **Done.**
-  - [ ] `Idempotency-Key` empty or longer than 255 characters → 400
+  - [x] `Idempotency-Key` empty or longer than 255 characters → 400
         `invalid-request`.
-  - [ ] Canonical fingerprint (SHA-256) with unit tests for normalisation (offset vs
-        `Z`, id case).
-  - [ ] Look-up runs before the vehicle pre-check.
-  - [ ] For a keyed request, every 409 path (vehicle pre-check, no candidate, any
+  - [x] Canonical fingerprint (SHA-256), with tests for normalisation (offset vs `Z`, id
+        case).
+  - [x] Look-up runs before the vehicle pre-check.
+  - [x] For a keyed request, every 409 path (vehicle pre-check, no candidate, any
         constraint conflict or deadlock, attempts exhausted) first re-reads the key in
         a new transaction: same fingerprint → 200, different → 422, not found → 409.
-  - [ ] Tests: `rejectsEmptyOrTooLongIdempotencyKey`,
+  - [x] Tests: `rejectsEmptyOrTooLongIdempotencyKey`,
         `replaysOriginalAppointmentForSameKeyAndBody`,
         `rejectsSameKeyWithDifferentBody`,
         `parallelRequestsWithSameKeyCreateOneAppointment` (one 201, one 200, no 409,
         no 5xx), `replaysInsteadOfVehicleConflictForSameKey`,
         `failedRequestDoesNotReserveTheKey`.
-  - [ ] Common items.
+  - [x] Common items.
 
 ## S7 Observability
 

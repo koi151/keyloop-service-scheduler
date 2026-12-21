@@ -1,10 +1,13 @@
 package com.example.scheduler.appointment.api;
 
 import com.example.scheduler.appointment.application.BookAppointmentService;
+import com.example.scheduler.appointment.application.BookingResult;
 import com.example.scheduler.appointment.application.GetAppointmentService;
 import com.example.scheduler.appointment.domain.Appointment;
 import com.example.scheduler.appointment.domain.AppointmentId;
+import com.example.scheduler.appointment.domain.IdempotencyKey;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
@@ -12,8 +15,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.net.URI;
+import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +27,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 class AppointmentController {
 
   static final String BASE_PATH = "/api/v1/appointments";
+  private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
 
   private final BookAppointmentService bookAppointment;
   private final GetAppointmentService getAppointment;
@@ -58,11 +66,22 @@ class AppointmentController {
               description = "URL of the new appointment.",
               schema = @Schema(type = "string", format = "uri-reference")))
   @ApiResponse(
+      responseCode = "200",
+      description =
+          "Already booked: an earlier request with the same `Idempotency-Key` and the same body"
+              + " booked this appointment. Nothing new was stored.",
+      headers =
+          @Header(
+              name = "Location",
+              description = "URL of the appointment.",
+              schema = @Schema(type = "string", format = "uri-reference")))
+  @ApiResponse(
       responseCode = "400",
       description =
           "The request cannot succeed as sent; the `type` says what to change:\n\n"
               + "- `/problems/invalid-request`: malformed body, missing field, id that is not a"
-              + " UUID, or `startAt` without offset. The extra member `errors` names"
+              + " UUID, `startAt` without offset, or an `Idempotency-Key` of the wrong length. The"
+              + " extra member `errors` names"
               + " every missing field, or the first value that could not be parsed. Fix the request.\n"
               + "- `/problems/start-not-in-future`: the start is not later than now. Choose a"
               + " later time.\n"
@@ -196,10 +215,50 @@ class AppointmentController {
                         }
                         """)
               }))
-  ResponseEntity<AppointmentResponse> book(@Valid @RequestBody BookAppointmentRequest request) {
-    Appointment appointment = bookAppointment.book(request.toDomain());
-    return ResponseEntity.created(URI.create(BASE_PATH + "/" + appointment.id().value()))
-        .body(AppointmentResponse.from(appointment));
+  @ApiResponse(
+      responseCode = "422",
+      description =
+          "Type `/problems/idempotency-key-reused`: the `Idempotency-Key` already booked an"
+              + " appointment for a different body. Use a new key for a new request.",
+      content =
+          @Content(
+              mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+              schema = @Schema(implementation = ProblemDetail.class),
+              examples =
+                  @ExampleObject(
+                      value =
+                          """
+                          {
+                            "type": "/problems/idempotency-key-reused",
+                            "title": "Idempotency key reused",
+                            "status": 422,
+                            "detail": "The Idempotency-Key was already used for a different request; use a new key.",
+                            "instance": "/api/v1/appointments"
+                          }
+                          """)))
+  ResponseEntity<AppointmentResponse> book(
+      @Valid @RequestBody BookAppointmentRequest request,
+      @Parameter(
+              description =
+                  "Optional, chosen by the client. Sending the same request again with the same"
+                      + " key returns the appointment it booked (200) instead of booking again;"
+                      + " the same key with a different request is rejected (422). Requests are"
+                      + " the same when their five fields are equal: ids in any letter case,"
+                      + " `startAt` as the same instant in any offset. A request that failed"
+                      + " stored nothing, so its key can be used again.")
+          @RequestHeader(name = IDEMPOTENCY_KEY, required = false)
+          @Size(min = 1, max = IdempotencyKey.MAX_LENGTH)
+          @Nullable String idempotencyKey) {
+    BookingResult result =
+        bookAppointment.book(
+            request.toDomain(), Optional.ofNullable(idempotencyKey).map(IdempotencyKey::new));
+    Appointment appointment = result.appointment();
+    URI location = URI.create(BASE_PATH + "/" + appointment.id().value());
+    AppointmentResponse body = AppointmentResponse.from(appointment);
+    return switch (result) {
+      case BookingResult.Created _ -> ResponseEntity.created(location).body(body);
+      case BookingResult.Replayed _ -> ResponseEntity.ok().location(location).body(body);
+    };
   }
 
   @GetMapping("/{id}")

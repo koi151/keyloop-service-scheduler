@@ -7,7 +7,9 @@ import com.example.scheduler.appointment.domain.BayId;
 import com.example.scheduler.appointment.domain.BookingRequest;
 import com.example.scheduler.appointment.domain.CustomerId;
 import com.example.scheduler.appointment.domain.DealershipId;
+import com.example.scheduler.appointment.domain.KeyedAppointment;
 import com.example.scheduler.appointment.domain.PlannedBooking;
+import com.example.scheduler.appointment.domain.RequestFingerprint;
 import com.example.scheduler.appointment.domain.ResourcePair;
 import com.example.scheduler.appointment.domain.ServiceTypeId;
 import com.example.scheduler.appointment.domain.TechnicianId;
@@ -22,7 +24,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** Row of {@code appointment}. The generated {@code period} column is left to the database. */
 @Entity
@@ -61,6 +65,13 @@ class AppointmentEntity {
   @Column(name = "status", nullable = false)
   private AppointmentStatus status;
 
+  // Both set, or both null: the table's CHECK appointment_idempotency_pair_ck.
+  @Column(name = "idempotency_key")
+  private @Nullable String idempotencyKey;
+
+  @Column(name = "request_fingerprint")
+  private @Nullable String requestFingerprint;
+
   protected AppointmentEntity() {}
 
   /** A confirmed appointment for the planned booking on the chosen bay and technician. */
@@ -76,7 +87,19 @@ class AppointmentEntity {
     entity.startAt = booking.slot().start();
     entity.endAt = booking.slot().end();
     entity.status = AppointmentStatus.CONFIRMED;
+    booking
+        .idempotency()
+        .ifPresent(keyed -> {
+          entity.idempotencyKey = keyed.key().value();
+          entity.requestFingerprint = keyed.fingerprint().value();
+        });
     return entity;
+  }
+
+  /** The appointment with the fingerprint stored next to its key; only for a keyed row. */
+  KeyedAppointment toKeyedDomain() {
+    return new KeyedAppointment(
+        toDomain(), new RequestFingerprint(Objects.requireNonNull(requestFingerprint)));
   }
 
   Appointment toDomain() {

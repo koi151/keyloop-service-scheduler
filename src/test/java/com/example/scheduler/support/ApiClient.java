@@ -31,6 +31,15 @@ public final class ApiClient implements AutoCloseable {
             .POST(HttpRequest.BodyPublishers.ofString(json)));
   }
 
+  /** Posts {@code json} with the {@code Idempotency-Key} header set to {@code key}. */
+  public HttpResponse<String> postJson(String path, String json, String key) {
+    return send(
+        HttpRequest.newBuilder(URI.create(baseUrl + path))
+            .header("Content-Type", "application/json")
+            .header("Idempotency-Key", key)
+            .POST(HttpRequest.BodyPublishers.ofString(json)));
+  }
+
   private HttpResponse<String> send(HttpRequest.Builder request) {
     try {
       // Bounded, so a server that hangs fails the test instead of blocking the build.
