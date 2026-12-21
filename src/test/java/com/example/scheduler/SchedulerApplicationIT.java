@@ -2,6 +2,7 @@ package com.example.scheduler;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.scheduler.support.FixedClock;
 import com.example.scheduler.support.PostgresContainer;
 import com.jayway.jsonpath.JsonPath;
 import java.net.URI;
@@ -15,7 +16,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(PostgresContainer.class)
+@Import({PostgresContainer.class, FixedClock.class})
 class SchedulerApplicationIT {
 
   @LocalServerPort int port;

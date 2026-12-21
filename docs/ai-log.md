@@ -240,3 +240,20 @@ verified, not just accepted.
   their meaning and the client action. Traceability to the spec stays in test names and
   code comments.
 - **Where it lives now:** `docs/engineering-guidelines.md` §5 and §6.
+
+## 15. Request instant accepted without an offset
+
+- **Date:** 2026-12-21
+- **Proposal and source:** in slice S2 the main agent relied on Jackson's `OffsetDateTime`
+  deserializer for BR-10 and tested only a string without offset. Jackson also reads a
+  JSON number as epoch seconds in UTC, so `"startAt": 1893916800` passed the shape
+  check. The first fix, a global coercion rule that fails integer input for
+  `OffsetDateTime`, had no effect, because the date-time deserializer does not consult
+  coercion settings.
+- **How it was caught:** the code reviewer asked whether numeric instants should be
+  accepted; a new end-to-end test then showed the request reaching the opening-hours
+  check instead of getting `invalid-request`.
+- **Fix:** `startAt` is read by a small deserializer that accepts only an ISO-8601
+  string with an offset; `rejectsStartGivenAsNumber` covers the case.
+- **Where it lives now:** `appointment/api/OffsetDateTimeText.java`,
+  `RejectBookingIT`.

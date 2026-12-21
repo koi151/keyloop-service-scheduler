@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import com.example.scheduler.support.FixedClock;
 import com.example.scheduler.support.PostgresContainer;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -26,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 // RANDOM_PORT only to share the HTTP tests' Spring context, and so their database container.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(PostgresContainer.class)
+@Import({PostgresContainer.class, FixedClock.class})
 @Transactional
 class AppointmentSchemaIT {
 

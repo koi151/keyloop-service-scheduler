@@ -9,11 +9,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /** Body of {@code POST /api/v1/appointments}. */
 @Schema(description = "A request to book one service appointment.")
 public record BookAppointmentRequest(
-    @Schema(description = "Customer who books.", example = "60000000-0000-0000-0000-000000000001")
+    @Schema(
+            description = "Customer who books; must own the vehicle.",
+            example = "60000000-0000-0000-0000-000000000001")
         @NotNull
         UUID customerId,
     @Schema(
@@ -37,6 +40,7 @@ public record BookAppointmentRequest(
                 "Desired start, as an ISO-8601 date-time with an explicit offset (Z or ±hh:mm).",
             example = "2030-01-07T10:00:00Z")
         @NotNull
+        @JsonDeserialize(using = OffsetDateTimeText.class)
         OffsetDateTime startAt) {
 
   BookingRequest toDomain() {

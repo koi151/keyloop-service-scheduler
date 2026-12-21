@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.scheduler.support.ApiClient;
 import com.example.scheduler.support.BookingFixture;
+import com.example.scheduler.support.FixedClock;
 import com.example.scheduler.support.PostgresContainer;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -19,7 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(PostgresContainer.class)
+@Import({PostgresContainer.class, FixedClock.class})
 class BookAppointmentIT {
 
   /** A Monday; London is on UTC in January, so this is 10:00 local time. */

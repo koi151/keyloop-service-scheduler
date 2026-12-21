@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.scheduler.support.ApiClient;
 import com.example.scheduler.support.BookingFixture;
+import com.example.scheduler.support.FixedClock;
 import com.example.scheduler.support.PostgresContainer;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -20,7 +21,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(PostgresContainer.class)
+@Import({PostgresContainer.class, FixedClock.class})
 class GetAppointmentIT {
 
   @LocalServerPort int port;
@@ -81,5 +82,16 @@ class GetAppointmentIT {
     assertThat(body.read("$.type", String.class)).isEqualTo("/problems/not-found");
     assertThat(body.read("$.resource", String.class)).isEqualTo("appointment");
     assertThat(body.read("$.id", String.class)).isEqualTo(unknown.toString());
+  }
+
+  @Test
+  @DisplayName("AC-15: an appointment id that is not a UUID gives invalid-request naming the id")
+  void rejectsIdThatIsNotUuid() {
+    HttpResponse<String> response = api.get("/api/v1/appointments/not-a-uuid");
+
+    assertThat(response.statusCode()).isEqualTo(400);
+    DocumentContext body = JsonPath.parse(response.body());
+    assertThat(body.read("$.type", String.class)).isEqualTo("/problems/invalid-request");
+    assertThat(body.read("$.errors[0].field", String.class)).isEqualTo("id");
   }
 }

@@ -57,6 +57,103 @@ class AppointmentController {
               name = "Location",
               description = "URL of the new appointment.",
               schema = @Schema(type = "string", format = "uri-reference")))
+  @ApiResponse(
+      responseCode = "400",
+      description =
+          "The request cannot succeed as sent; the `type` says what to change:\n\n"
+              + "- `/problems/invalid-request`: malformed body, missing field, id that is not a"
+              + " UUID, or `startAt` without offset. The extra member `errors` names"
+              + " every missing field, or the first value that could not be parsed. Fix the request.\n"
+              + "- `/problems/start-not-in-future`: the start is not later than now. Choose a"
+              + " later time.\n"
+              + "- `/problems/outside-opening-hours`: the appointment does not fit inside one"
+              + " opening window of the dealership, in its local time, or the dealership is"
+              + " closed that day. Choose another time.\n"
+              + "- `/problems/vehicle-not-owned`: the vehicle belongs to another customer. Fix"
+              + " the customer or vehicle.",
+      content =
+          @Content(
+              mediaType = "application/problem+json",
+              schema = @Schema(implementation = ProblemDetail.class),
+              examples = {
+                @ExampleObject(
+                    name = "invalid-request",
+                    value =
+                        """
+                        {
+                          "type": "/problems/invalid-request",
+                          "title": "Invalid request",
+                          "status": 400,
+                          "detail": "The request is invalid; see errors for each field.",
+                          "instance": "/api/v1/appointments",
+                          "errors": [
+                            { "field": "startAt", "message": "must not be null" },
+                            { "field": "vehicleId", "message": "must not be null" }
+                          ]
+                        }
+                        """),
+                @ExampleObject(
+                    name = "start-not-in-future",
+                    value =
+                        """
+                        {
+                          "type": "/problems/start-not-in-future",
+                          "title": "Start is not in the future",
+                          "status": 400,
+                          "detail": "The start 2020-01-06T10:00:00Z is not later than now.",
+                          "instance": "/api/v1/appointments"
+                        }
+                        """),
+                @ExampleObject(
+                    name = "outside-opening-hours",
+                    value =
+                        """
+                        {
+                          "type": "/problems/outside-opening-hours",
+                          "title": "Outside opening hours",
+                          "status": 400,
+                          "detail": "The appointment from 2030-01-07T17:30:00Z to 2030-01-07T18:30:00Z is not inside one opening window of the dealership.",
+                          "instance": "/api/v1/appointments"
+                        }
+                        """),
+                @ExampleObject(
+                    name = "vehicle-not-owned",
+                    value =
+                        """
+                        {
+                          "type": "/problems/vehicle-not-owned",
+                          "title": "Vehicle not owned by customer",
+                          "status": 400,
+                          "detail": "Vehicle 70000000-0000-0000-0000-000000000002 does not belong to customer 60000000-0000-0000-0000-000000000003.",
+                          "instance": "/api/v1/appointments"
+                        }
+                        """)
+              }))
+  @ApiResponse(
+      responseCode = "404",
+      description =
+          "Type `/problems/not-found`: the dealership, service type, customer or vehicle does"
+              + " not exist, checked in that order. The extra members `resource` (`dealership`,"
+              + " `serviceType`, `customer` or `vehicle`) and `id` name the first one missing."
+              + " Fix the id; retrying will not help.",
+      content =
+          @Content(
+              mediaType = "application/problem+json",
+              schema = @Schema(implementation = ProblemDetail.class),
+              examples =
+                  @ExampleObject(
+                      value =
+                          """
+                          {
+                            "type": "/problems/not-found",
+                            "title": "Resource not found",
+                            "status": 404,
+                            "detail": "No vehicle with id 9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90.",
+                            "instance": "/api/v1/appointments",
+                            "resource": "vehicle",
+                            "id": "9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90"
+                          }
+                          """)))
   ResponseEntity<AppointmentResponse> book(@Valid @RequestBody BookAppointmentRequest request) {
     Appointment appointment = bookAppointment.book(request.toDomain());
     return ResponseEntity.created(URI.create(BASE_PATH + "/" + appointment.id().value()))
@@ -69,6 +166,28 @@ class AppointmentController {
       summary = "Read an appointment",
       description = "Returns the appointment with this id.")
   @ApiResponse(responseCode = "200", description = "The appointment.")
+  @ApiResponse(
+      responseCode = "400",
+      description =
+          "Type `/problems/invalid-request`: the id is not a UUID. The extra member `errors`"
+              + " names the field `id`. Fix the id.",
+      content =
+          @Content(
+              mediaType = "application/problem+json",
+              schema = @Schema(implementation = ProblemDetail.class),
+              examples =
+                  @ExampleObject(
+                      value =
+                          """
+                          {
+                            "type": "/problems/invalid-request",
+                            "title": "Invalid request",
+                            "status": 400,
+                            "detail": "The request is invalid; see errors for each field.",
+                            "instance": "/api/v1/appointments/not-a-uuid",
+                            "errors": [ { "field": "id", "message": "must be a UUID" } ]
+                          }
+                          """)))
   @ApiResponse(
       responseCode = "404",
       description =

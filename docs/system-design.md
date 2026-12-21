@@ -168,7 +168,7 @@ sequenceDiagram
         S->>DB: find appointment by key
         Note over S: found with same body returns it, other body is rejected
     end
-    S->>DB: read dealership, hours, service type, vehicle (404 if unknown)
+    S->>DB: read dealership and hours, service type, customer, vehicle (404 if unknown)
     Note over S: start in future, inside one opening window,<br/>vehicle owned by customer (400),<br/>vehicle free in the interval (409)
     loop at most 3 attempts
         S->>A: tryBook(command)

@@ -89,7 +89,8 @@ ranks them, so reviewers check them first.
   test)*
 - **One error model.** Domain exceptions extend a small base type in `shared` that
   carries the HTTP status and a stable `type` URI; the single `@RestControllerAdvice` in
-  `shared` handles that base type only, so `shared` never depends on a feature. Reuse an
+  `shared` handles that base type and, as `invalid-request`, the exceptions Spring throws for a
+  request it cannot read or validate, so `shared` never depends on a feature. Reuse an
   existing error type before adding one. *(reviewer + integration tests)*
 - **No hidden coupling.** No magic strings repeated across classes (use a constant), no
   `ThreadLocal` side channels. Two places that run the same steps and must change

@@ -113,7 +113,7 @@ Saturday morning), and times below are local to it.
 | AC-12 | — | the client books a start time in the past | 400 `start-not-in-future` | C5; BR-2 |
 | AC-13 | The vehicle belongs to another customer | the client books | 400 `vehicle-not-owned` | C5; BR-6 |
 | AC-14 | — | the request names an unknown customer, vehicle, service type or dealership id | 404 `not-found` naming the resource | C5 |
-| AC-15 | — | the body is malformed, a field is missing, an id is not a UUID, `startAt` has no offset, or the key is empty or too long | 400 `invalid-request` listing each invalid field | C5; BR-10, BR-11 |
+| AC-15 | — | the body is malformed, a field is missing, an id is not a UUID, `startAt` has no offset, or the key is empty or too long | 400 `invalid-request` naming the invalid fields (Section 6.2) | C5; BR-10, BR-11 |
 | AC-16 | A booking was created with key K | the same body is sent again with key K | 200 with the same appointment (same id, same `Location`); no new row | C4; BR-11 |
 | AC-17 | A booking was created with key K | a different body is sent with key K | 422 `idempotency-key-reused`; nothing stored | C4, C5; BR-11 |
 | AC-18 | — | two identical requests with the same key are sent in parallel | one appointment is stored; one response is 201, the other 200, both with the same id; no 409 and no 5xx | C4; BR-11 |
@@ -145,7 +145,7 @@ and details may change.
 
 | Type URI | HTTP | When | Client action |
 |---|---|---|---|
-| `/problems/invalid-request` | 400 | Malformed JSON, missing field, invalid UUID, timestamp without offset, invalid `Idempotency-Key`. Extra member `errors`: list of `{field, message}`. | Fix the request; do not retry it unchanged. |
+| `/problems/invalid-request` | 400 | Malformed JSON, missing field, invalid UUID, timestamp without offset, invalid `Idempotency-Key`. Extra member `errors`: list of `{field, message}`, where `field` is the property or path parameter name, or `body` when the body is not a JSON object. Every missing field is listed; when a value cannot be parsed (an id that is not a UUID, `startAt` without offset), parsing may stop there, so `errors` may name only that field. | Fix the request; do not retry it unchanged. |
 | `/problems/outside-opening-hours` | 400 | The interval is not inside one opening window (BR-3), including closed days. | Choose another time. |
 | `/problems/start-not-in-future` | 400 | The start is not later than now (BR-2). | Choose a later time. |
 | `/problems/vehicle-not-owned` | 400 | The vehicle does not belong to the customer (BR-6). | Fix the customer or vehicle. |

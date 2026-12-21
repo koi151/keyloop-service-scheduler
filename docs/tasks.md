@@ -90,15 +90,15 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
   `Idempotency-Key` checks come in S6).
 - **Depends on.** S1.
 - **Done.**
-  - [ ] `invalid-request` with an `errors` list (bean validation, UUIDs, instant with
+  - [x] `invalid-request` with an `errors` list (bean validation, UUIDs, instant with
         offset).
-  - [ ] `not-found` for unknown customer, vehicle, service type, dealership.
-  - [ ] Opening-hours check in the domain using the dealership's IANA zone (same local
+  - [x] `not-found` for unknown customer, vehicle, service type, dealership.
+  - [x] Opening-hours check in the domain using the dealership's IANA zone (same local
         day, inside the window, closed days); unit tests include a daylight-saving
         change day.
-  - [ ] `start-not-in-future` using an injected `Clock`; `vehicle-not-owned`.
-  - [ ] Tests named by behaviour for each problem type.
-  - [ ] Common items.
+  - [x] `start-not-in-future` using an injected `Clock`; `vehicle-not-owned`.
+  - [x] Tests named by behaviour for each problem type.
+  - [x] Common items.
 
 ## S3 Candidate query with skills
 

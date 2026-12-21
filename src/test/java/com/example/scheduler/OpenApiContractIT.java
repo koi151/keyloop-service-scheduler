@@ -3,6 +3,7 @@ package com.example.scheduler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.scheduler.support.ApiClient;
+import com.example.scheduler.support.FixedClock;
 import com.example.scheduler.support.PostgresContainer;
 import java.io.IOException;
 import java.net.http.HttpResponse;
@@ -19,7 +20,7 @@ import org.springframework.context.annotation.Import;
  * change, run with {@code -Dopenapi.write=true} to rewrite the file, then review its diff.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(PostgresContainer.class)
+@Import({PostgresContainer.class, FixedClock.class})
 class OpenApiContractIT {
 
   private static final Path COMMITTED = Path.of("docs", "openapi.yaml");

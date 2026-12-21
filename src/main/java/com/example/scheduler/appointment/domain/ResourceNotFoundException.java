@@ -24,6 +24,22 @@ public final class ResourceNotFoundException extends ProblemException {
     return new ResourceNotFoundException("appointment", id.value());
   }
 
+  public static ResourceNotFoundException dealership(DealershipId id) {
+    return new ResourceNotFoundException("dealership", id.value());
+  }
+
+  public static ResourceNotFoundException serviceType(ServiceTypeId id) {
+    return new ResourceNotFoundException("serviceType", id.value());
+  }
+
+  public static ResourceNotFoundException customer(CustomerId id) {
+    return new ResourceNotFoundException("customer", id.value());
+  }
+
+  public static ResourceNotFoundException vehicle(VehicleId id) {
+    return new ResourceNotFoundException("vehicle", id.value());
+  }
+
   @Override
   public Map<String, String> extensions() {
     return Map.of("resource", resource, "id", id.toString());
