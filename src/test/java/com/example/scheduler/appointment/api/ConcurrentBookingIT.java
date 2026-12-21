@@ -28,8 +28,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Parallel bookings for the same slot, released together by a latch, on real PostgreSQL: the
- * exclusion constraints decide, losers retry or get 409, and nobody gets a 5xx (spec BR-4, BR-9).
+ * Parallel bookings for overlapping slots, released together by a latch, on real PostgreSQL: the
+ * exclusion constraints decide, losers retry or get 409, and nobody gets a 5xx (spec BR-4, BR-7,
+ * BR-9).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({PostgresContainer.class, FixedClock.class})
@@ -37,6 +38,7 @@ class ConcurrentBookingIT {
 
   private static final String PATH = "/api/v1/appointments";
   private static final int PARALLEL_REQUESTS = 8;
+  private static final String TEN = "2030-01-07T10:00:00Z";
 
   @LocalServerPort int port;
   @Autowired JdbcTemplate jdbc;
@@ -94,6 +96,26 @@ class ConcurrentBookingIT {
     assertThat(technicians).doesNotHaveDuplicates();
   }
 
+  @Test
+  @DisplayName(
+      "AC-9: two parallel requests for the same vehicle at 10:00 and 10:30, with two free pairs:"
+          + " one 201, one 409 vehicle-already-booked, one row")
+  void parallelRequestsForSameVehicleGiveOneBookingAndOneVehicleConflict() throws Exception {
+    fixture.addBay("BAY-2");
+    fixture.addTechnician("T-02");
+
+    List<HttpResponse<String>> responses =
+        sendInParallel(
+            List.of(fixture.bookingJson(TEN), fixture.bookingJson("2030-01-07T10:30:00Z")));
+
+    assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(201, 409);
+    assertThat(responses)
+        .filteredOn(response -> response.statusCode() == 409)
+        .allSatisfy(response ->
+            assertThat(read(response, "$.type")).isEqualTo("/problems/vehicle-already-booked"));
+    assertThat(fixture.appointmentCount()).isEqualTo(1);
+  }
+
   /** Sends one booking per new vehicle, all for Monday 10:00, released at the same moment. */
   private List<HttpResponse<String>> bookInParallel(int count) throws Exception {
     List<String> bodies = new ArrayList<>();
@@ -101,8 +123,13 @@ class ConcurrentBookingIT {
       UUID vehicleId = fixture.addVehicle();
       bodies.add(fixture.bookingJson(Map.of("vehicleId", vehicleId)));
     }
+    return sendInParallel(bodies);
+  }
+
+  /** Sends the bodies from one thread each, released at the same moment. */
+  private List<HttpResponse<String>> sendInParallel(List<String> bodies) throws Exception {
     CountDownLatch start = new CountDownLatch(1);
-    try (ExecutorService pool = Executors.newFixedThreadPool(count)) {
+    try (ExecutorService pool = Executors.newFixedThreadPool(bodies.size())) {
       List<Future<HttpResponse<String>>> futures = new ArrayList<>();
       for (String body : bodies) {
         futures.add(

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.scheduler.appointment.domain.Appointment;
+import com.example.scheduler.appointment.domain.AppointmentStore;
 import com.example.scheduler.appointment.domain.BayId;
 import com.example.scheduler.appointment.domain.BookingRequest;
 import com.example.scheduler.appointment.domain.CustomerId;
@@ -20,6 +21,7 @@ import com.example.scheduler.appointment.domain.SlotTakenException;
 import com.example.scheduler.appointment.domain.SlotUnavailableException;
 import com.example.scheduler.appointment.domain.TechnicianId;
 import com.example.scheduler.appointment.domain.TimeSlot;
+import com.example.scheduler.appointment.domain.VehicleAlreadyBookedException;
 import com.example.scheduler.appointment.domain.VehicleId;
 import com.example.scheduler.catalog.DealershipCatalog;
 import com.example.scheduler.catalog.DealershipHours;
@@ -87,6 +89,7 @@ class BookAppointmentServiceTest {
             dealerships,
             serviceTypes,
             customers,
+            mock(AppointmentStore.class),
             attempt,
             Clock.fixed(Instant.parse("2030-01-01T00:00:00Z"), ZoneOffset.UTC));
   }
@@ -123,6 +126,20 @@ class BookAppointmentServiceTest {
     assertThatThrownBy(() -> service.book(request))
         .isInstanceOf(SlotUnavailableException.class)
         .hasMessageStartingWith("No service bay");
+    verify(attempt, times(1)).tryBook(any(PlannedBooking.class));
+  }
+
+  @Test
+  @DisplayName(
+      "AC-9: a vehicle conflict at insert ends the request at once: another pair cannot fix it")
+  void doesNotRetryWhenVehicleIsAlreadyBooked() {
+    when(attempt.tryBook(any(PlannedBooking.class)))
+        .thenThrow(
+            VehicleAlreadyBookedException.onInsert(
+                request.vehicleId(), TimeSlot.starting(MONDAY_TEN, Duration.ofMinutes(60)), null));
+
+    assertThatThrownBy(() -> service.book(request))
+        .isInstanceOf(VehicleAlreadyBookedException.class);
     verify(attempt, times(1)).tryBook(any(PlannedBooking.class));
   }
 

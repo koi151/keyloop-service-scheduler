@@ -5,6 +5,8 @@ import com.example.scheduler.appointment.domain.AppointmentId;
 import com.example.scheduler.appointment.domain.AppointmentStore;
 import com.example.scheduler.appointment.domain.PlannedBooking;
 import com.example.scheduler.appointment.domain.ResourcePair;
+import com.example.scheduler.appointment.domain.TimeSlot;
+import com.example.scheduler.appointment.domain.VehicleId;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -34,5 +36,10 @@ class JpaAppointmentStore implements AppointmentStore {
   @Override
   public Optional<Appointment> findById(AppointmentId id) {
     return repository.findById(id.value()).map(AppointmentEntity::toDomain);
+  }
+
+  @Override
+  public boolean vehicleIsBooked(VehicleId vehicleId, TimeSlot slot) {
+    return repository.vehicleHasActiveOverlap(vehicleId.value(), slot.start(), slot.end());
   }
 }

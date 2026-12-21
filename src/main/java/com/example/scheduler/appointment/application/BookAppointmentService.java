@@ -1,6 +1,7 @@
 package com.example.scheduler.appointment.application;
 
 import com.example.scheduler.appointment.domain.Appointment;
+import com.example.scheduler.appointment.domain.AppointmentStore;
 import com.example.scheduler.appointment.domain.BookingRequest;
 import com.example.scheduler.appointment.domain.BookingRules;
 import com.example.scheduler.appointment.domain.CustomerId;
@@ -12,6 +13,7 @@ import com.example.scheduler.appointment.domain.ResourceNotFoundException;
 import com.example.scheduler.appointment.domain.ServiceTypeId;
 import com.example.scheduler.appointment.domain.SlotTakenException;
 import com.example.scheduler.appointment.domain.SlotUnavailableException;
+import com.example.scheduler.appointment.domain.VehicleAlreadyBookedException;
 import com.example.scheduler.appointment.domain.VehicleId;
 import com.example.scheduler.catalog.DealershipCatalog;
 import com.example.scheduler.catalog.DealershipHours;
@@ -39,6 +41,7 @@ public class BookAppointmentService {
   private final DealershipCatalog dealerships;
   private final ServiceTypeCatalog serviceTypes;
   private final CustomerDirectory customers;
+  private final AppointmentStore appointments;
   private final BookingAttempt attempt;
   private final Clock clock;
 
@@ -46,16 +49,21 @@ public class BookAppointmentService {
       DealershipCatalog dealerships,
       ServiceTypeCatalog serviceTypes,
       CustomerDirectory customers,
+      AppointmentStore appointments,
       BookingAttempt attempt,
       Clock clock) {
     this.dealerships = dealerships;
     this.serviceTypes = serviceTypes;
     this.customers = customers;
+    this.appointments = appointments;
     this.attempt = attempt;
     this.clock = clock;
   }
 
-  /** Checks existence, then the booking rules, in the order of spec Section 6.1, then books. */
+  /**
+   * Checks existence, the booking rules and the vehicle, in the order of spec Section 6.1, then
+   * books.
+   */
   public Appointment book(BookingRequest request) {
     DealershipHours dealership = findDealership(request.dealershipId());
     ServiceTypeSummary serviceType = findServiceType(request.serviceTypeId());
@@ -68,7 +76,16 @@ public class BookAppointmentService {
             openingHours(dealership),
             vehicleOwner,
             clock.instant());
+    checkVehicleIsFree(booking);
     return reserveWithinAttempts(booking);
+  }
+
+  /** BR-7, before any attempt. */
+  private void checkVehicleIsFree(PlannedBooking booking) {
+    VehicleId vehicleId = booking.request().vehicleId();
+    if (appointments.vehicleIsBooked(vehicleId, booking.slot())) {
+      throw VehicleAlreadyBookedException.overlapping(vehicleId, booking.slot());
+    }
   }
 
   /**

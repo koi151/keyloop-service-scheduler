@@ -151,12 +151,12 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - **ACs covered.** AC-9.
 - **Depends on.** S4.
 - **Done.**
-  - [ ] Pre-check before attempts. (The `appointment_no_vehicle_overlap` violation is
+  - [x] Pre-check before attempts. (The `appointment_no_vehicle_overlap` violation is
         already mapped to `VehicleAlreadyBookedException`, not retried, in S4.)
-  - [ ] Tests: `rejectsSecondOverlappingBookingForSameVehicle`,
+  - [x] Tests: `rejectsSecondOverlappingBookingForSameVehicle`,
         `rejectsOverlappingBookingForSameVehicleAtAnotherDealership`,
         `doesNotRetryWhenVehicleIsAlreadyBooked`.
-  - [ ] Common items.
+  - [x] Common items.
 
 ## S6 Idempotency
 

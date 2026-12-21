@@ -127,14 +127,19 @@ public final class BookingFixture {
    * vehicle of its own, so it never blocks the fixture's vehicle.
    */
   public void addAppointment(UUID bayId, UUID technicianId, String startAt, String endAt) {
-    UUID ownVehicleId = addVehicle();
+    addAppointment(addVehicle(), bayId, technicianId, startAt, endAt);
+  }
+
+  /** An existing appointment of the fixture's customer for {@code vehicleId}. */
+  public void addAppointment(
+      UUID vehicleId, UUID bayId, UUID technicianId, String startAt, String endAt) {
     jdbc.update(
         "INSERT INTO appointment (dealership_id, customer_id, vehicle_id, service_type_id,"
             + " service_bay_id, technician_id, start_at, end_at)"
             + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         dealershipId,
         customerId,
-        ownVehicleId,
+        vehicleId,
         serviceTypeId,
         bayId,
         technicianId,

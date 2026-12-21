@@ -15,4 +15,10 @@ public interface AppointmentStore {
   Appointment insert(PlannedBooking booking, ResourcePair pair);
 
   Optional<Appointment> findById(AppointmentId id);
+
+  /**
+   * Whether the vehicle has an active appointment overlapping the slot. A snapshot only: a
+   * concurrent booking can still win, which {@link #insert} then reports.
+   */
+  boolean vehicleIsBooked(VehicleId vehicleId, TimeSlot slot);
 }

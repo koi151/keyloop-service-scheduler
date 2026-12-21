@@ -9,6 +9,7 @@ import com.example.scheduler.support.PostgresContainer;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -151,6 +152,13 @@ class RejectBookingIT {
     // 2029-12-24 is a Monday in the past; the only bay is booked then.
     "booking rules before availability, no-free-pair, 2029-12-24T10:00:00Z, 400,"
         + " start-not-in-future",
+    // The vehicle is booked on the only bay at the requested time.
+    "booking rules before vehicle, vehicle-booked, 2029-12-24T10:00:00Z, 400,"
+        + " start-not-in-future",
+    "owner before vehicle, other-customer-and-vehicle-booked, 2030-01-07T10:00:00Z, 400,"
+        + " vehicle-not-owned",
+    "vehicle before availability, vehicle-booked, 2030-01-07T10:00:00Z, 409,"
+        + " vehicle-already-booked",
   })
   @DisplayName("Spec 6.1: a request breaking several rules gets the answer of the first check")
   void answersWithTheFirstFailingCheck(
@@ -178,6 +186,14 @@ class RejectBookingIT {
                   startAt);
           case "unknown-customer-and-vehicle" ->
               Map.of("customerId", unknown, "vehicleId", UUID.randomUUID(), "startAt", startAt);
+          case "vehicle-booked" -> {
+            bookFixtureVehicle(startAt);
+            yield Map.of("startAt", startAt);
+          }
+          case "other-customer-and-vehicle-booked" -> {
+            bookFixtureVehicle(startAt);
+            yield Map.of("customerId", fixture.otherCustomerId, "startAt", startAt);
+          }
           case "no-free-pair" -> {
             fixture.addAppointment(
                 fixture.bayId, fixture.technicianId, startAt, "2029-12-24T11:00:00Z");
@@ -191,6 +207,16 @@ class RejectBookingIT {
     if (status == 404) {
       assertThat(body.read("$.id", String.class)).isEqualTo(unknown.toString());
     }
+  }
+
+  /** Books the fixture's vehicle on the only bay for an hour from {@code startAt}. */
+  private void bookFixtureVehicle(String startAt) {
+    fixture.addAppointment(
+        fixture.vehicleId,
+        fixture.bayId,
+        fixture.technicianId,
+        startAt,
+        Instant.parse(startAt).plusSeconds(3600).toString());
   }
 
   private static DocumentContext problem(HttpResponse<String> response, int status, String type) {
