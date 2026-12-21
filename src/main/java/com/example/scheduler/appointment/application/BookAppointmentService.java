@@ -10,6 +10,8 @@ import com.example.scheduler.appointment.domain.OpeningWindow;
 import com.example.scheduler.appointment.domain.PlannedBooking;
 import com.example.scheduler.appointment.domain.ResourceNotFoundException;
 import com.example.scheduler.appointment.domain.ServiceTypeId;
+import com.example.scheduler.appointment.domain.SlotTakenException;
+import com.example.scheduler.appointment.domain.SlotUnavailableException;
 import com.example.scheduler.appointment.domain.VehicleId;
 import com.example.scheduler.catalog.DealershipCatalog;
 import com.example.scheduler.catalog.DealershipHours;
@@ -18,6 +20,8 @@ import com.example.scheduler.catalog.ServiceTypeSummary;
 import com.example.scheduler.customer.CustomerDirectory;
 import java.time.Clock;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -26,6 +30,11 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class BookAppointmentService {
+
+  /** BR-9: attempts per request before the slot is reported unavailable. */
+  static final int MAX_ATTEMPTS = 3;
+
+  private static final Logger LOG = LoggerFactory.getLogger(BookAppointmentService.class);
 
   private final DealershipCatalog dealerships;
   private final ServiceTypeCatalog serviceTypes;
@@ -59,8 +68,29 @@ public class BookAppointmentService {
             openingHours(dealership),
             vehicleOwner,
             clock.instant());
-    // TODO: retry the next free pair after a lost race, at most 3 attempts (BR-9)
-    return attempt.tryBook(booking);
+    return reserveWithinAttempts(booking);
+  }
+
+  /**
+   * Tries up to {@link #MAX_ATTEMPTS} times, each in a new transaction that sees the bookings that
+   * won the earlier races. Only a lost race is retried; any other outcome ends the loop.
+   */
+  // TODO: answer IdempotencyKeyConflictException and every 409 of a keyed request by looking the
+  //  key up again (system-design.md Section 6.5, slice S6)
+  private Appointment reserveWithinAttempts(PlannedBooking booking) {
+    for (int attemptNumber = 1; attemptNumber <= MAX_ATTEMPTS; attemptNumber++) {
+      try {
+        return attempt.tryBook(booking);
+      } catch (SlotTakenException lostRace) {
+        LOG.info(
+            "booking.slot_taken bay={} technician={} reason={} attempt={}",
+            lostRace.pair().bayId().value(),
+            lostRace.pair().technicianId().value(),
+            lostRace.reason(),
+            attemptNumber);
+      }
+    }
+    throw SlotUnavailableException.afterLostRaces(booking.slot());
   }
 
   private DealershipHours findDealership(DealershipId id) {

@@ -22,4 +22,14 @@ public final class SlotUnavailableException extends ProblemException {
             + slot.end()
             + ".");
   }
+
+  /** BR-9: every attempt lost its race to concurrent bookings. */
+  public static SlotUnavailableException afterLostRaces(TimeSlot slot) {
+    return new SlotUnavailableException(
+        "The free service bays and technicians from "
+            + slot.start()
+            + " to "
+            + slot.end()
+            + " were booked by other requests while this one was being made.");
+  }
 }

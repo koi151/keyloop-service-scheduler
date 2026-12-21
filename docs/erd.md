@@ -892,7 +892,7 @@ VALUES (:dealership_id, :customer_id, :vehicle_id, :service_type_id,
         :idempotency_key, :request_fingerprint)
 RETURNING id;
 COMMIT;
--- On 23P01, 23505 or 40P01 the transaction is aborted: ROLLBACK.
+-- On 23P01, 23505, 40P01 or 40001 the transaction is aborted: ROLLBACK.
 -- The service then applies system-design.md Section 6.5 (if a key was sent) and Table 16:
 -- bay/technician conflict -> attempt n+1 in a NEW transaction (max 3 attempts).
 ```
@@ -907,10 +907,10 @@ for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         // Inside: candidate query, saveAndFlush, violation -> thrown domain exception.
         return bookingAttempt.tryBook(command);
     } catch (SlotTakenException e) {
-        log.info("Lost race on {} (attempt {})", e.constraintName(), attempt);
+        log.info("booking.slot_taken reason={} attempt={}", e.reason(), attempt);
     }
 }
-throw new SlotUnavailableException(); // HTTP 409 slot-unavailable
+throw SlotUnavailableException.afterLostRaces(slot); // HTTP 409 slot-unavailable
 ```
 
 `VehicleAlreadyBookedException` and `SlotUnavailableException` when no pair is free are not

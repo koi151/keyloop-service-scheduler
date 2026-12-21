@@ -157,26 +157,45 @@ class AppointmentController {
   @ApiResponse(
       responseCode = "409",
       description =
-          "Type `/problems/slot-unavailable`: no service bay of the dealership is free for the"
+          "The slot cannot be booked; the `type` says why:\n\n"
+              + "- `/problems/slot-unavailable`: no service bay of the dealership is free for the"
               + " whole interval together with a free technician who holds every skill the"
-              + " service type requires. Choose another time or dealership; retrying the same"
-              + " request is allowed but will usually fail again.",
+              + " service type requires, or concurrent bookings took the free ones first."
+              + " Choose another time or dealership; retrying the same"
+              + " request is allowed but will usually fail again.\n"
+              + "- `/problems/vehicle-already-booked`: the vehicle already has an appointment"
+              + " overlapping the interval, at this or another dealership. Pick another time,"
+              + " or keep the existing appointment.",
       content =
           @Content(
               mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
               schema = @Schema(implementation = ProblemDetail.class),
-              examples =
-                  @ExampleObject(
-                      value =
-                          """
-                          {
-                            "type": "/problems/slot-unavailable",
-                            "title": "Slot unavailable",
-                            "status": 409,
-                            "detail": "No service bay and qualified technician are both free from 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z.",
-                            "instance": "/api/v1/appointments"
-                          }
-                          """)))
+              examples = {
+                @ExampleObject(
+                    name = "slot-unavailable",
+                    value =
+                        """
+                        {
+                          "type": "/problems/slot-unavailable",
+                          "title": "Slot unavailable",
+                          "status": 409,
+                          "detail": "No service bay and qualified technician are both free from 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z.",
+                          "instance": "/api/v1/appointments"
+                        }
+                        """),
+                @ExampleObject(
+                    name = "vehicle-already-booked",
+                    value =
+                        """
+                        {
+                          "type": "/problems/vehicle-already-booked",
+                          "title": "Vehicle already booked",
+                          "status": 409,
+                          "detail": "Vehicle 70000000-0000-0000-0000-000000000001 already has an appointment overlapping 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z.",
+                          "instance": "/api/v1/appointments"
+                        }
+                        """)
+              }))
   ResponseEntity<AppointmentResponse> book(@Valid @RequestBody BookAppointmentRequest request) {
     Appointment appointment = bookAppointment.book(request.toDomain());
     return ResponseEntity.created(URI.create(BASE_PATH + "/" + appointment.id().value()))

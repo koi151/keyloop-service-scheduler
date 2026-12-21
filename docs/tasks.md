@@ -126,23 +126,23 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - **ACs covered.** AC-5, AC-6, AC-8.
 - **Depends on.** S3.
 - **Done.**
-  - [ ] Adapter reads SQLState and constraint name from the underlying `SQLException`
+  - [x] Adapter reads SQLState and constraint name from the underlying `SQLException`
         and **throws**; it never returns normally from a failed flush. No
         `PSQLException` type at compile time (driver is runtime-only).
-  - [ ] Deadlock (`40P01`) and serialization failure (`40001`) handled as a lost race:
+  - [x] Deadlock (`40P01`) and serialization failure (`40001`) handled as a lost race:
         rolled back, next pair, counted in the 3 attempts.
-  - [ ] Domain conflict exceptions are unchecked, so the attempt rolls back.
-  - [ ] `BookAppointmentService` (not transactional) loops over `BookingAttempt`
+  - [x] Domain conflict exceptions are unchecked, so the attempt rolls back.
+  - [x] `BookAppointmentService` (not transactional) loops over `BookingAttempt`
         (transactional, separate bean).
-  - [ ] Integration test on Testcontainers that each of the three exclusion constraints
+  - [x] Integration test on Testcontainers that each of the three exclusion constraints
         and the key UNIQUE maps to its exception:
         `mapsEachConstraintViolationToItsDomainException`.
-  - [ ] Concurrency tests on Testcontainers with a start barrier, asserting no 5xx:
+  - [x] Concurrency tests on Testcontainers with a start barrier, asserting no 5xx:
         `exactlyOneOfManyParallelRequestsWinsTheOnlyBay`,
         `twoParallelRequestsBothSucceedWithTwoBaysAndTwoTechnicians`.
-  - [ ] Unit tests with a test double: `givesUpAfterThreeLostRaces`,
+  - [x] Unit tests with a test double: `givesUpAfterThreeLostRaces`,
         `treatsDeadlockAsLostRace`.
-  - [ ] Common items.
+  - [x] Common items.
 
 ## S5 Vehicle overlap
 
@@ -151,8 +151,8 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - **ACs covered.** AC-9.
 - **Depends on.** S4.
 - **Done.**
-  - [ ] Pre-check before attempts; `appointment_no_vehicle_overlap` violation mapped to
-        `VehicleAlreadyBookedException` (not retried).
+  - [ ] Pre-check before attempts. (The `appointment_no_vehicle_overlap` violation is
+        already mapped to `VehicleAlreadyBookedException`, not retried, in S4.)
   - [ ] Tests: `rejectsSecondOverlappingBookingForSameVehicle`,
         `rejectsOverlappingBookingForSameVehicleAtAnotherDealership`,
         `doesNotRetryWhenVehicleIsAlreadyBooked`.

@@ -4,7 +4,14 @@ import java.util.Optional;
 
 public interface AppointmentStore {
 
-  /** Stores a confirmed appointment for the booking on the given pair, writing it immediately. */
+  /**
+   * Stores a confirmed appointment for the booking on the given pair, writing it immediately.
+   *
+   * @throws SlotTakenException if a concurrent booking took the bay or technician, or the database
+   *     aborted the write as a deadlock or serialization failure
+   * @throws VehicleAlreadyBookedException if the vehicle has an overlapping appointment
+   * @throws IdempotencyKeyConflictException if another request stored the same key first
+   */
   Appointment insert(PlannedBooking booking, ResourcePair pair);
 
   Optional<Appointment> findById(AppointmentId id);

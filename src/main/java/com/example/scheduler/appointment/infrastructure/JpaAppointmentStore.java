@@ -6,6 +6,8 @@ import com.example.scheduler.appointment.domain.AppointmentStore;
 import com.example.scheduler.appointment.domain.PlannedBooking;
 import com.example.scheduler.appointment.domain.ResourcePair;
 import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -20,9 +22,13 @@ class JpaAppointmentStore implements AppointmentStore {
   @Override
   public Appointment insert(PlannedBooking booking, ResourcePair pair) {
     AppointmentEntity entity = AppointmentEntity.confirmed(booking, pair);
-    // Flush now, so a constraint violation is raised here rather than at commit.
-    // TODO: translate bay, technician and vehicle overlap violations into domain exceptions
-    return repository.saveAndFlush(entity).toDomain();
+    try {
+      // Flush now, so a constraint violation is raised here rather than at commit.
+      return repository.saveAndFlush(entity).toDomain();
+    } catch (DataIntegrityViolationException | PessimisticLockingFailureException failure) {
+      // Never return normally: the transaction is already rollback-only (system-design.md 6.3).
+      throw DatabaseConflicts.toDomainException(failure, booking, pair);
+    }
   }
 
   @Override

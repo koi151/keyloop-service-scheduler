@@ -281,3 +281,21 @@ verified, not just accepted.
   39 to 25 rules, each removal explained in the rule set.
 - **Where it lives now:** `config/pmd/ruleset.xml`, `build.gradle.kts`,
   `appointment/infrastructure/AppointmentEntity.java`.
+
+## 17. Constraint matched on locale-dependent quotes; deadlock path untested
+
+- **Date:** 2026-12-22
+- **Proposal and source:** the main agent's S4 translator found the violated constraint
+  by looking for its name in straight double quotes in PostgreSQL's message, and tested
+  deadlock and serialization failures only on exceptions it built by hand, choosing
+  Spring's `CannotAcquireLockException` itself.
+- **How it was caught:** the code-review subagent noted that the server translates the
+  message by `lc_messages` (German uses `»…«`), so on a non-English server every
+  overlap would fall through to a 500. The test-review subagent noted that the hand-built
+  exception assumed the type Hibernate and Spring actually throw, so a different type
+  would skip the adapter's `catch` and also end in a 500.
+- **Fix:** the name is matched without the quotes; `DatabaseConflictsIT` raises
+  `40P01` and `40001` from a test trigger and checks that the store throws
+  `SlotTakenException` through the real JPA path.
+- **Where it lives now:** `appointment/infrastructure/DatabaseConflicts.java`,
+  `DatabaseConflictsIT`.

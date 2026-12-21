@@ -16,6 +16,12 @@ public abstract class ProblemException extends RuntimeException {
     this.type = type;
   }
 
+  /** For an error that translates a lower-level failure, which it keeps as its cause. */
+  protected ProblemException(ProblemType type, String detail, Throwable cause) {
+    super(detail, cause);
+    this.type = type;
+  }
+
   public ProblemType type() {
     return type;
   }

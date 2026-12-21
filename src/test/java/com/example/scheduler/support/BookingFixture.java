@@ -127,12 +127,7 @@ public final class BookingFixture {
    * vehicle of its own, so it never blocks the fixture's vehicle.
    */
   public void addAppointment(UUID bayId, UUID technicianId, String startAt, String endAt) {
-    UUID ownVehicleId = UUID.randomUUID();
-    jdbc.update(
-        "INSERT INTO vehicle (id, customer_id, vin, make, model) VALUES (?, ?, ?, 'Make', 'Model')",
-        ownVehicleId,
-        customerId,
-        randomVin());
+    UUID ownVehicleId = addVehicle();
     jdbc.update(
         "INSERT INTO appointment (dealership_id, customer_id, vehicle_id, service_type_id,"
             + " service_bay_id, technician_id, start_at, end_at)"
@@ -145,6 +140,17 @@ public final class BookingFixture {
         technicianId,
         OffsetDateTime.parse(startAt),
         OffsetDateTime.parse(endAt));
+  }
+
+  /** A further vehicle of the fixture's customer. */
+  public UUID addVehicle() {
+    UUID id = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO vehicle (id, customer_id, vin, make, model) VALUES (?, ?, ?, 'Make', 'Model')",
+        id,
+        customerId,
+        randomVin());
+    return id;
   }
 
   /** The number of appointments stored for the dealership. */
