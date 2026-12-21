@@ -7,6 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Map;
 
 /** Minimal HTTP client for end-to-end tests against the app on its random port. */
 public final class ApiClient implements AutoCloseable {
@@ -38,6 +39,23 @@ public final class ApiClient implements AutoCloseable {
             .header("Content-Type", "application/json")
             .header("Idempotency-Key", key)
             .POST(HttpRequest.BodyPublishers.ofString(json)));
+  }
+
+  /** Gets {@code path} with the given request headers. */
+  public HttpResponse<String> get(String path, Map<String, String> headers) {
+    HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path)).GET();
+    headers.forEach(request::header);
+    return send(request);
+  }
+
+  /** Posts {@code json} with the given request headers. */
+  public HttpResponse<String> postJson(String path, String json, Map<String, String> headers) {
+    HttpRequest.Builder request =
+        HttpRequest.newBuilder(URI.create(baseUrl + path))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(json));
+    headers.forEach(request::header);
+    return send(request);
   }
 
   private HttpResponse<String> send(HttpRequest.Builder request) {

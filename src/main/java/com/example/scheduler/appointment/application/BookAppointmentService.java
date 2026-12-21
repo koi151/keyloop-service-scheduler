@@ -24,6 +24,7 @@ import com.example.scheduler.catalog.DealershipHours;
 import com.example.scheduler.catalog.ServiceTypeCatalog;
 import com.example.scheduler.catalog.ServiceTypeSummary;
 import com.example.scheduler.customer.CustomerDirectory;
+import com.example.scheduler.shared.ProblemException;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -69,16 +70,30 @@ public class BookAppointmentService {
    * Books the request, in the order of checks of spec Section 6.1. With an idempotency key, an
    * appointment already booked under it is returned instead (BR-11): looked up first, and again
    * before any 409, since a concurrent twin may have just taken the slot or the vehicle
-   * (system-design.md Section 6.5).
+   * (system-design.md Section 6.5). Attempts, lost races and the outcome go into {@code progress}
+   * for the request's summary log line and metrics (Section 8).
    */
-  public BookingResult book(BookingRequest request, Optional<IdempotencyKey> key) {
+  public BookingResult book(
+      BookingRequest request, Optional<IdempotencyKey> key, BookingProgress progress) {
+    try {
+      BookingResult result = bookOrReplay(request, key, progress);
+      progress.succeeded(result);
+      return result;
+    } catch (ProblemException problem) {
+      progress.failed(problem);
+      throw problem;
+    }
+  }
+
+  private BookingResult bookOrReplay(
+      BookingRequest request, Optional<IdempotencyKey> key, BookingProgress progress) {
     Optional<KeyedRequest> keyed = key.map(present -> KeyedRequest.of(present, request));
     Optional<Appointment> earlier = keyed.flatMap(this::bookedUnderKey);
     if (earlier.isPresent()) {
       return new BookingResult.Replayed(earlier.get());
     }
     try {
-      return new BookingResult.Created(bookNew(request, key));
+      return new BookingResult.Created(bookNew(request, key, progress));
     } catch (VehicleAlreadyBookedException
         | SlotUnavailableException
         | IdempotencyKeyConflictException conflict) {
@@ -103,7 +118,8 @@ public class BookAppointmentService {
   }
 
   /** Checks existence, the booking rules and the vehicle, then reserves a bay and technician. */
-  private Appointment bookNew(BookingRequest request, Optional<IdempotencyKey> key) {
+  private Appointment bookNew(
+      BookingRequest request, Optional<IdempotencyKey> key, BookingProgress progress) {
     DealershipHours dealership = findDealership(request.dealershipId());
     ServiceTypeSummary serviceType = findServiceType(request.serviceTypeId());
     checkCustomerExists(request.customerId());
@@ -117,7 +133,7 @@ public class BookAppointmentService {
             clock.instant());
     PlannedBooking toStore = key.map(booking::withKey).orElse(booking);
     checkVehicleIsFree(toStore);
-    return reserveWithinAttempts(toStore);
+    return reserveWithinAttempts(toStore, progress);
   }
 
   /** BR-7, before any attempt. */
@@ -132,8 +148,9 @@ public class BookAppointmentService {
    * Tries up to {@link #MAX_ATTEMPTS} times, each in a new transaction that sees the bookings that
    * won the earlier races. Only a lost race is retried; any other outcome ends the loop.
    */
-  private Appointment reserveWithinAttempts(PlannedBooking booking) {
+  private Appointment reserveWithinAttempts(PlannedBooking booking, BookingProgress progress) {
     for (int attemptNumber = 1; attemptNumber <= MAX_ATTEMPTS; attemptNumber++) {
+      progress.attemptStarted();
       try {
         return attempt.tryBook(booking);
       } catch (SlotTakenException lostRace) {
@@ -143,6 +160,7 @@ public class BookAppointmentService {
             lostRace.pair().technicianId().value(),
             lostRace.reason(),
             attemptNumber);
+        progress.slotTaken(lostRace.reason());
       }
     }
     throw SlotUnavailableException.afterLostRaces(booking.slot());

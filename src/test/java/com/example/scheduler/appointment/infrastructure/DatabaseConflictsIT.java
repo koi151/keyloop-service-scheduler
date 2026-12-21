@@ -155,7 +155,7 @@ class DatabaseConflictsIT {
               () ->
                   appointments.insert(
                       booking(otherVehicle), new ResourcePair(secondBay, secondTechnician)));
-      assertThat(lostRace.reason()).isEqualTo(sqlState);
+      assertThat(lostRace.reason()).isEqualTo("deadlock");
     } finally {
       jdbc.execute("DROP TRIGGER test_abort_insert ON appointment");
       jdbc.execute("DROP FUNCTION test_abort_insert()");

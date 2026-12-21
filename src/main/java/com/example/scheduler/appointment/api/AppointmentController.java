@@ -1,6 +1,7 @@
 package com.example.scheduler.appointment.api;
 
 import com.example.scheduler.appointment.application.BookAppointmentService;
+import com.example.scheduler.appointment.application.BookingProgress;
 import com.example.scheduler.appointment.application.BookingResult;
 import com.example.scheduler.appointment.application.GetAppointmentService;
 import com.example.scheduler.appointment.domain.Appointment;
@@ -26,6 +27,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -248,10 +250,14 @@ class AppointmentController {
                       + " stored nothing, so its key can be used again.")
           @RequestHeader(name = IDEMPOTENCY_KEY, required = false)
           @Size(min = 1, max = IdempotencyKey.MAX_LENGTH)
-          @Nullable String idempotencyKey) {
+          @Nullable String idempotencyKey,
+      @Parameter(hidden = true) @RequestAttribute(BookingObservationInterceptor.PROGRESS)
+          BookingProgress progress) {
     BookingResult result =
         bookAppointment.book(
-            request.toDomain(), Optional.ofNullable(idempotencyKey).map(IdempotencyKey::new));
+            request.toDomain(),
+            Optional.ofNullable(idempotencyKey).map(IdempotencyKey::new),
+            progress);
     Appointment appointment = result.appointment();
     URI location = URI.create(BASE_PATH + "/" + appointment.id().value());
     AppointmentResponse body = AppointmentResponse.from(appointment);

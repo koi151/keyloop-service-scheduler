@@ -147,7 +147,7 @@ and details may change.
 
 | Type URI | HTTP | When | Client action |
 |---|---|---|---|
-| `/problems/invalid-request` | 400 | Malformed JSON, missing field, invalid UUID, timestamp without offset, invalid `Idempotency-Key`. Extra member `errors`: list of `{field, message}`, where `field` is the property or path parameter name, or `body` when the body is not a JSON object. Every missing field is listed; when a value cannot be parsed (an id that is not a UUID, `startAt` without offset), parsing may stop there, so `errors` may name only that field. | Fix the request; do not retry it unchanged. |
+| `/problems/invalid-request` | 400 | Malformed JSON, missing field, invalid UUID, timestamp without offset, invalid `Idempotency-Key`. Extra member `errors`: list of `{field, message}`, where `field` is the property, path parameter or header name, or `body` when the body is not a JSON object. Every missing field is listed; when a value cannot be parsed (an id that is not a UUID, `startAt` without offset), parsing may stop there, so `errors` may name only that field. | Fix the request; do not retry it unchanged. |
 | `/problems/outside-opening-hours` | 400 | The interval is not inside one opening window (BR-3), including closed days. | Choose another time. |
 | `/problems/start-not-in-future` | 400 | The start is not later than now (BR-2). | Choose a later time. |
 | `/problems/vehicle-not-owned` | 400 | The vehicle does not belong to the customer (BR-6). | Fix the customer or vehicle. |

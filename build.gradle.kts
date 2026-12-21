@@ -31,6 +31,8 @@ dependencies {
     // Boot 4: tracing auto-config is its own module; the bridge alone configures nothing.
     implementation("org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry")
     implementation("io.micrometer:micrometer-tracing-bridge-otel")
+    runtimeOnly("io.opentelemetry:opentelemetry-exporter-otlp")     // used only when an OTLP endpoint is set
+    runtimeOnly("io.micrometer:micrometer-registry-prometheus")   // /actuator/prometheus
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0")
     implementation("org.springframework.boot:spring-boot-starter-flyway") // Boot 4: Flyway auto-config is its own module
     implementation("org.flywaydb:flyway-database-postgresql")

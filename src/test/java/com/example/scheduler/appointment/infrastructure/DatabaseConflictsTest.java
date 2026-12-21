@@ -52,7 +52,7 @@ class DatabaseConflictsTest {
     RuntimeException translated = DatabaseConflicts.toDomainException(failure, BOOKING, PAIR);
 
     assertThat(translated).isInstanceOf(SlotTakenException.class).hasCause(failure);
-    assertThat(((SlotTakenException) translated).reason()).isEqualTo(sqlState);
+    assertThat(((SlotTakenException) translated).reason()).isEqualTo("deadlock");
   }
 
   @Test

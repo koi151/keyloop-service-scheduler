@@ -19,6 +19,7 @@ constraints are the final guard against double booking. Design documents are in
 ./gradlew spotlessApply         # fix formatting
 docker compose up --build       # app + PostgreSQL 16 with the demo profile, on :8080
 curl localhost:8080/actuator/health
+curl localhost:8080/actuator/prometheus   # booking_requests_total, booking_attempts_count/_sum, booking_conflicts_total, ...
 docker compose down
 ```
 

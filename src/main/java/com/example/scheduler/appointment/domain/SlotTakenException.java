@@ -12,7 +12,8 @@ public final class SlotTakenException extends RuntimeException {
   private final String reason;
 
   /**
-   * @param reason the violated constraint or the SQLState of the aborted transaction, for the log
+   * @param reason the violated constraint, or {@code deadlock} for a transaction PostgreSQL
+   *     aborted; a fixed set of values, used in the log and as a metric tag
    */
   public SlotTakenException(ResourcePair pair, String reason, Throwable cause) {
     super("Lost the race for " + pair + ": " + reason, cause);

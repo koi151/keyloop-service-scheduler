@@ -12,6 +12,11 @@ spring:
     hibernate:
       ddl-auto: validate # Flyway owns the schema
 
+logging:
+  structured:
+    format:
+      console: ecs # JSON lines on stdout; MDC entries (requestId, traceId, spanId) become fields
+
 springdoc:
   writer-with-order-by-keys: true # stable key order, so the contract test can compare text
 
@@ -19,7 +24,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       show-components: always # shows that `db` is UP; details (URLs, versions) stay hidden
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true # buckets, so Prometheus can compute p95 latency per endpoint
+  # OTLP export stays off until an endpoint is configured, e.g.
+  # MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT=http://collector:4318/v1/traces

@@ -66,6 +66,7 @@ class BookAppointmentServiceTest {
 
   private final BookingAttempt attempt = mock(BookingAttempt.class);
   private final AppointmentStore appointments = mock(AppointmentStore.class);
+  private final BookingProgress progress = new BookingProgress();
   private final BookingRequest request =
       new BookingRequest(
           new CustomerId(UUID.randomUUID()),
@@ -114,8 +115,11 @@ class BookAppointmentServiceTest {
     Appointment booked = mock(Appointment.class);
     when(attempt.tryBook(any(PlannedBooking.class))).thenThrow(lostRace()).thenReturn(booked);
 
-    assertThat(service.book(request, Optional.empty()).appointment()).isSameAs(booked);
+    assertThat(service.book(request, Optional.empty(), progress).appointment()).isSameAs(booked);
     verify(attempt, times(2)).tryBook(any(PlannedBooking.class));
+    assertThat(progress.attempts()).isEqualTo(2);
+    assertThat(progress.lostRaces()).containsExactly("appointment_no_bay_overlap");
+    assertThat(progress.outcome()).contains(BookingOutcome.CREATED);
   }
 
   @Test
@@ -123,10 +127,13 @@ class BookAppointmentServiceTest {
   void givesUpAfterThreeLostRaces() {
     when(attempt.tryBook(any(PlannedBooking.class))).thenThrow(lostRace());
 
-    assertThatThrownBy(() -> service.book(request, Optional.empty()))
+    assertThatThrownBy(() -> service.book(request, Optional.empty(), progress))
         .isInstanceOf(SlotUnavailableException.class)
         .hasMessageContaining("booked by other requests");
     verify(attempt, times(3)).tryBook(any(PlannedBooking.class));
+    assertThat(progress.attempts()).isEqualTo(3);
+    assertThat(progress.outcome()).contains(BookingOutcome.SLOT_UNAVAILABLE);
+    assertThat(progress.problemType()).contains("slot-unavailable");
   }
 
   @Test
@@ -137,7 +144,7 @@ class BookAppointmentServiceTest {
             SlotUnavailableException.noFreePair(
                 TimeSlot.starting(MONDAY_TEN, Duration.ofMinutes(60))));
 
-    assertThatThrownBy(() -> service.book(request, Optional.empty()))
+    assertThatThrownBy(() -> service.book(request, Optional.empty(), progress))
         .isInstanceOf(SlotUnavailableException.class)
         .hasMessageStartingWith("No service bay");
     verify(attempt, times(1)).tryBook(any(PlannedBooking.class));
@@ -152,7 +159,7 @@ class BookAppointmentServiceTest {
             VehicleAlreadyBookedException.onInsert(
                 request.vehicleId(), TimeSlot.starting(MONDAY_TEN, Duration.ofMinutes(60)), null));
 
-    assertThatThrownBy(() -> service.book(request, Optional.empty()))
+    assertThatThrownBy(() -> service.book(request, Optional.empty(), progress))
         .isInstanceOf(VehicleAlreadyBookedException.class);
     verify(attempt, times(1)).tryBook(any(PlannedBooking.class));
   }
@@ -168,7 +175,7 @@ class BookAppointmentServiceTest {
         .thenReturn(Optional.of(new KeyedAppointment(twin, RequestFingerprint.of(request))));
     when(appointments.vehicleIsBooked(any(VehicleId.class), any(TimeSlot.class))).thenReturn(true);
 
-    BookingResult result = service.book(request, Optional.of(KEY));
+    BookingResult result = service.book(request, Optional.of(KEY), progress);
 
     assertThat(result).isEqualTo(new BookingResult.Replayed(twin));
     verify(attempt, never()).tryBook(any(PlannedBooking.class));
@@ -186,7 +193,8 @@ class BookAppointmentServiceTest {
         .thenReturn(Optional.of(new KeyedAppointment(twin, RequestFingerprint.of(request))));
     when(attempt.tryBook(any(PlannedBooking.class))).thenThrow(conflict);
 
-    assertThat(service.book(request, Optional.of(KEY))).isEqualTo(new BookingResult.Replayed(twin));
+    assertThat(service.book(request, Optional.of(KEY), progress))
+        .isEqualTo(new BookingResult.Replayed(twin));
   }
 
   @Test
@@ -202,7 +210,7 @@ class BookAppointmentServiceTest {
                     mock(Appointment.class), new RequestFingerprint("other-request"))));
     when(appointments.vehicleIsBooked(any(VehicleId.class), any(TimeSlot.class))).thenReturn(true);
 
-    assertThatThrownBy(() -> service.book(request, Optional.of(KEY)))
+    assertThatThrownBy(() -> service.book(request, Optional.of(KEY), progress))
         .isInstanceOf(IdempotencyKeyReusedException.class);
   }
 

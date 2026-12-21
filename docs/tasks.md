@@ -186,14 +186,14 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - **ACs covered.** NFR-3.
 - **Depends on.** S6.
 - **Done.**
-  - [ ] `X-Request-Id` filter (read or generate, MDC, echo); JSON log format; one
+  - [x] `X-Request-Id` filter (read or generate, MDC, echo); JSON log format; one
         summary log line per booking; no personal data in logs.
-  - [ ] Metrics `booking.requests{outcome}`, `booking.attempts`,
+  - [x] Metrics `booking.requests{outcome}`, `booking.attempts`,
         `booking.conflicts{constraint}`; `/actuator/prometheus`.
-  - [ ] Micrometer Tracing with the OpenTelemetry bridge, built-in instrumentation only
+  - [x] Micrometer Tracing with the OpenTelemetry bridge, built-in instrumentation only
         (no custom spans); trace id in logs; OTLP off by default.
-  - [ ] Tests: `echoesRequestIdHeader`, `countsBookingsByOutcome`.
-  - [ ] Common items.
+  - [x] Tests: `echoesRequestIdHeader`, `countsBookingsByOutcome`.
+  - [x] Common items.
 
 ## S8 Demo material
 
