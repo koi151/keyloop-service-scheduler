@@ -71,16 +71,16 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - **ACs covered.** AC-1, AC-19.
 - **Depends on.** S0.
 - **Done.**
-  - [ ] Request/response DTOs; instants returned in UTC with `Z`.
-  - [ ] Simple free-pair query (bay and technician free in the interval; skills come in
+  - [x] Request/response DTOs; instants returned in UTC with `Z`.
+  - [x] Simple free-pair query (bay and technician free in the interval; skills come in
         S3); `BookingAttempt` in its own transaction with `saveAndFlush`.
-  - [ ] `end_at = start_at + duration_minutes` computed in the domain.
-  - [ ] Problem-details handler in `shared` with `not-found` for `GET`.
-  - [ ] springdoc set up; `docs/openapi.yaml` committed; contract test fails when the
+  - [x] `end_at = start_at + duration_minutes` computed in the domain.
+  - [x] Problem-details handler in `shared` with `not-found` for `GET`.
+  - [x] springdoc set up; `docs/openapi.yaml` committed; contract test fails when the
         generated document differs. API docs evolve with every later slice.
-  - [ ] Tests: `booksFreeBayAndTechnicianAndReturnsLocation`,
+  - [x] Tests: `booksFreeBayAndTechnicianAndReturnsLocation`,
         `readsBookedAppointmentById`, `returnsNotFoundForUnknownAppointment`.
-  - [ ] Common items.
+  - [x] Common items.
 
 ## S2 Validation
 

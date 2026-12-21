@@ -1,0 +1,96 @@
+package com.example.scheduler.appointment.infrastructure;
+
+import com.example.scheduler.appointment.domain.Appointment;
+import com.example.scheduler.appointment.domain.AppointmentId;
+import com.example.scheduler.appointment.domain.AppointmentStatus;
+import com.example.scheduler.appointment.domain.BayId;
+import com.example.scheduler.appointment.domain.CustomerId;
+import com.example.scheduler.appointment.domain.DealershipId;
+import com.example.scheduler.appointment.domain.ServiceTypeId;
+import com.example.scheduler.appointment.domain.TechnicianId;
+import com.example.scheduler.appointment.domain.TimeSlot;
+import com.example.scheduler.appointment.domain.VehicleId;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+
+/** Row of {@code appointment}. The generated {@code period} column is left to the database. */
+@Entity
+@Table(name = "appointment")
+class AppointmentEntity {
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.UUID)
+  private UUID id;
+
+  @Column(name = "dealership_id", nullable = false)
+  private UUID dealershipId;
+
+  @Column(name = "customer_id", nullable = false)
+  private UUID customerId;
+
+  @Column(name = "vehicle_id", nullable = false)
+  private UUID vehicleId;
+
+  @Column(name = "service_type_id", nullable = false)
+  private UUID serviceTypeId;
+
+  @Column(name = "service_bay_id", nullable = false)
+  private UUID serviceBayId;
+
+  @Column(name = "technician_id", nullable = false)
+  private UUID technicianId;
+
+  @Column(name = "start_at", nullable = false)
+  private Instant startAt;
+
+  @Column(name = "end_at", nullable = false)
+  private Instant endAt;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "status", nullable = false)
+  private AppointmentStatus status;
+
+  protected AppointmentEntity() {}
+
+  AppointmentEntity(
+      UUID dealershipId,
+      UUID customerId,
+      UUID vehicleId,
+      UUID serviceTypeId,
+      UUID serviceBayId,
+      UUID technicianId,
+      Instant startAt,
+      Instant endAt,
+      AppointmentStatus status) {
+    this.dealershipId = dealershipId;
+    this.customerId = customerId;
+    this.vehicleId = vehicleId;
+    this.serviceTypeId = serviceTypeId;
+    this.serviceBayId = serviceBayId;
+    this.technicianId = technicianId;
+    this.startAt = startAt;
+    this.endAt = endAt;
+    this.status = status;
+  }
+
+  Appointment toDomain() {
+    return new Appointment(
+        new AppointmentId(id),
+        new DealershipId(dealershipId),
+        new CustomerId(customerId),
+        new VehicleId(vehicleId),
+        new ServiceTypeId(serviceTypeId),
+        new BayId(serviceBayId),
+        new TechnicianId(technicianId),
+        new TimeSlot(startAt, endAt),
+        status);
+  }
+}

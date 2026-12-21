@@ -1,0 +1,211 @@
+openapi: 3.1.0
+info:
+  description: Books vehicle service appointments at a dealership. A booking is confirmed
+    only when a service bay and a technician are both free for the whole service.
+    Errors use RFC 9457 problem details.
+  title: Unified Service Scheduler API
+  version: v1
+servers:
+- description: Local run
+  url: http://localhost:8080
+tags:
+- description: Book service appointments and read them back.
+  name: appointments
+paths:
+  /api/v1/appointments:
+    post:
+      description: "Books the service for the vehicle at the dealership, starting\
+        \ at the requested time and ending after the service type's duration. The\
+        \ booking is confirmed only if one service bay and one technician of that\
+        \ dealership are both free for the whole interval; the response names the\
+        \ bay and technician that were reserved."
+      operationId: bookAppointment
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookAppointmentRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentResponse"
+          description: Booked. The body is the new appointment.
+          headers:
+            Location:
+              description: URL of the new appointment.
+              schema:
+                type: string
+                format: uri-reference
+              style: simple
+      summary: Book a service appointment
+      tags:
+      - appointments
+  /api/v1/appointments/{id}:
+    get:
+      description: Returns the appointment with this id.
+      operationId: getAppointment
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentResponse"
+          description: The appointment.
+        "404":
+          content:
+            application/problem+json:
+              example:
+                type: /problems/not-found
+                title: Resource not found
+                status: 404
+                detail: No appointment with id 9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90.
+                instance: /api/v1/appointments/9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90
+                resource: appointment
+                id: 9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Type `/problems/not-found`: no appointment has this id. The\
+            \ extra members `resource` (here `appointment`) and `id` name what was\
+            \ not found. Check the id; retrying will not help."
+      summary: Read an appointment
+      tags:
+      - appointments
+components:
+  schemas:
+    AppointmentResponse:
+      type: object
+      description: A booked appointment.
+      properties:
+        customerId:
+          type: string
+          format: uuid
+          description: Customer who booked.
+        dealershipId:
+          type: string
+          format: uuid
+          description: Dealership where the service takes place.
+        endAt:
+          type: string
+          format: date-time
+          description: "End, in UTC: start plus the service duration. The appointment\
+            \ occupies its bay and technician up to, but not including, this instant,\
+            \ so another appointment may start exactly then."
+          example: 2030-01-07T11:00:00Z
+        id:
+          type: string
+          format: uuid
+          description: Appointment id; also the last segment of its URL.
+        serviceBayId:
+          type: string
+          format: uuid
+          description: Service bay reserved for the whole appointment.
+        serviceTypeId:
+          type: string
+          format: uuid
+          description: Service to perform.
+        startAt:
+          type: string
+          format: date-time
+          description: "Start, in UTC."
+          example: 2030-01-07T10:00:00Z
+        status:
+          type: string
+          description: CONFIRMED for every new appointment.
+          enum:
+          - CONFIRMED
+          - CANCELLED
+        technicianId:
+          type: string
+          format: uuid
+          description: Technician assigned for the whole appointment.
+        vehicleId:
+          type: string
+          format: uuid
+          description: Vehicle to be serviced.
+      required:
+      - customerId
+      - dealershipId
+      - endAt
+      - id
+      - serviceBayId
+      - serviceTypeId
+      - startAt
+      - status
+      - technicianId
+      - vehicleId
+    BookAppointmentRequest:
+      type: object
+      description: A request to book one service appointment.
+      properties:
+        customerId:
+          type: string
+          format: uuid
+          description: Customer who books.
+          example: 60000000-0000-0000-0000-000000000001
+        dealershipId:
+          type: string
+          format: uuid
+          description: Dealership where the service takes place.
+          example: 10000000-0000-0000-0000-000000000001
+        serviceTypeId:
+          type: string
+          format: uuid
+          description: Service to perform; its fixed duration decides when the appointment
+            ends.
+          example: 30000000-0000-0000-0000-000000000001
+        startAt:
+          type: string
+          format: date-time
+          description: "Desired start, as an ISO-8601 date-time with an explicit offset\
+            \ (Z or ±hh:mm)."
+          example: 2030-01-07T10:00:00Z
+        vehicleId:
+          type: string
+          format: uuid
+          description: Vehicle to be serviced.
+          example: 70000000-0000-0000-0000-000000000002
+      required:
+      - customerId
+      - dealershipId
+      - serviceTypeId
+      - startAt
+      - vehicleId
+    ProblemDetail:
+      type: object
+      additionalProperties: true
+      description: "An RFC 9457 problem details body. Some types add members of their\
+        \ own, described with each response."
+      properties:
+        detail:
+          type: string
+          description: What went wrong with this request.
+        instance:
+          type: string
+          format: uri-reference
+          description: Path of the request that failed.
+        status:
+          type: integer
+          format: int32
+          description: HTTP status code.
+        title:
+          type: string
+          description: Short summary of the type.
+        type:
+          type: string
+          format: uri-reference
+          description: "Stable error type, /problems/<name>; decide what to do from\
+            \ this."
+      required:
+      - status
+      - title
+      - type
