@@ -138,6 +138,9 @@ class RejectBookingIT {
   @ParameterizedTest(name = "{0}")
   @CsvSource({
     "existence before booking rules, unknown-vehicle, 2029-12-24T10:00:00Z, 404, not-found",
+    "dealership first, unknown-all, 2030-01-07T10:00:00Z, 404, not-found",
+    "service type before customer, unknown-from-service-type, 2030-01-07T10:00:00Z, 404,"
+        + " not-found",
     "customer before vehicle, unknown-customer-and-vehicle, 2030-01-07T10:00:00Z, 404,"
         + " not-found",
     // 2029-12-23 is a Sunday in the past.
@@ -145,6 +148,9 @@ class RejectBookingIT {
         + " start-not-in-future",
     "opening hours before owner, other-customer, 2030-01-06T10:00:00Z, 400,"
         + " outside-opening-hours",
+    // 2029-12-24 is a Monday in the past; the only bay is booked then.
+    "booking rules before availability, no-free-pair, 2029-12-24T10:00:00Z, 400,"
+        + " start-not-in-future",
   })
   @DisplayName("Spec 6.1: a request breaking several rules gets the answer of the first check")
   void answersWithTheFirstFailingCheck(
@@ -153,8 +159,30 @@ class RejectBookingIT {
     Map<String, Object> overrides =
         switch (breaks) {
           case "unknown-vehicle" -> Map.of("vehicleId", unknown, "startAt", startAt);
+          case "unknown-all" ->
+              Map.of(
+                  "dealershipId", unknown,
+                  "serviceTypeId", UUID.randomUUID(),
+                  "customerId", UUID.randomUUID(),
+                  "vehicleId", UUID.randomUUID(),
+                  "startAt", startAt);
+          case "unknown-from-service-type" ->
+              Map.of(
+                  "serviceTypeId",
+                  unknown,
+                  "customerId",
+                  UUID.randomUUID(),
+                  "vehicleId",
+                  UUID.randomUUID(),
+                  "startAt",
+                  startAt);
           case "unknown-customer-and-vehicle" ->
               Map.of("customerId", unknown, "vehicleId", UUID.randomUUID(), "startAt", startAt);
+          case "no-free-pair" -> {
+            fixture.addAppointment(
+                fixture.bayId, fixture.technicianId, startAt, "2029-12-24T11:00:00Z");
+            yield Map.of("startAt", startAt);
+          }
           default -> Map.of("customerId", fixture.otherCustomerId, "startAt", startAt);
         };
 

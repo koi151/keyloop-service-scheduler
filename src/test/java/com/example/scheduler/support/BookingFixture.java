@@ -1,6 +1,9 @@
 package com.example.scheduler.support;
 
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -10,8 +13,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * Reference data for one booking test: a dealership open Monday to Friday 08:00-18:00 London time
  * with one bay and one technician, a 60-minute service type with no required skill, and one
- * customer with one vehicle, plus a second customer without one. Every row gets fresh ids, so tests
- * sharing the database do not see each other's resources; {@link #delete()} removes the rows again,
+ * customer with one vehicle, plus a second customer without one. Tests add bays, technicians,
+ * skills and existing appointments as they need. Every row gets fresh ids, so tests sharing the
+ * database do not see each other's resources; {@link #delete()} removes the rows again,
  * appointments included.
  */
 public final class BookingFixture {
@@ -27,6 +31,7 @@ public final class BookingFixture {
   public final UUID otherCustomerId = UUID.randomUUID();
 
   private final JdbcTemplate jdbc;
+  private final List<UUID> skillIds = new ArrayList<>();
 
   private BookingFixture(JdbcTemplate jdbc) {
     this.jdbc = jdbc;
@@ -68,17 +73,103 @@ public final class BookingFixture {
         "INSERT INTO vehicle (id, customer_id, vin, make, model) VALUES (?, ?, ?, 'Make', 'Model')",
         vehicleId,
         customerId,
-        UUID.randomUUID().toString().replace("-", "").substring(0, 17).toUpperCase(Locale.ROOT));
+        randomVin());
+  }
+
+  /** A new skill, not yet held or required by anyone. */
+  public UUID addSkill() {
+    UUID id = UUID.randomUUID();
+    jdbc.update("INSERT INTO skill (id, code, name) VALUES (?, ?, 'Skill')", id, "SK-" + id);
+    skillIds.add(id);
+    return id;
+  }
+
+  /** Makes the fixture's service type require {@code skillId}. */
+  public void requireSkill(UUID skillId) {
+    jdbc.update(
+        "INSERT INTO service_type_required_skill (service_type_id, skill_id) VALUES (?, ?)",
+        serviceTypeId,
+        skillId);
+  }
+
+  /** Gives the technician the skill. */
+  public void grantSkill(UUID technicianId, UUID skillId) {
+    jdbc.update(
+        "INSERT INTO technician_skill (technician_id, skill_id) VALUES (?, ?)",
+        technicianId,
+        skillId);
+  }
+
+  /** A further bay of the dealership. */
+  public UUID addBay(String code) {
+    UUID id = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO service_bay (id, dealership_id, code, name) VALUES (?, ?, ?, 'Bay')",
+        id,
+        dealershipId,
+        code);
+    return id;
+  }
+
+  /** A further technician of the dealership, with no skill. */
+  public UUID addTechnician(String code) {
+    UUID id = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO technician (id, dealership_id, code, full_name) VALUES (?, ?, ?, 'Tech')",
+        id,
+        dealershipId,
+        code);
+    return id;
+  }
+
+  /**
+   * An existing appointment on the bay and technician from {@code startAt} to {@code endAt}, for a
+   * vehicle of its own, so it never blocks the fixture's vehicle.
+   */
+  public void addAppointment(UUID bayId, UUID technicianId, String startAt, String endAt) {
+    UUID ownVehicleId = UUID.randomUUID();
+    jdbc.update(
+        "INSERT INTO vehicle (id, customer_id, vin, make, model) VALUES (?, ?, ?, 'Make', 'Model')",
+        ownVehicleId,
+        customerId,
+        randomVin());
+    jdbc.update(
+        "INSERT INTO appointment (dealership_id, customer_id, vehicle_id, service_type_id,"
+            + " service_bay_id, technician_id, start_at, end_at)"
+            + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        dealershipId,
+        customerId,
+        ownVehicleId,
+        serviceTypeId,
+        bayId,
+        technicianId,
+        OffsetDateTime.parse(startAt),
+        OffsetDateTime.parse(endAt));
+  }
+
+  /** The number of appointments stored for the dealership. */
+  public int appointmentCount() {
+    Integer count =
+        jdbc.queryForObject(
+            "SELECT count(*) FROM appointment WHERE dealership_id = ?",
+            Integer.class,
+            dealershipId);
+    return count == null ? 0 : count;
   }
 
   public void delete() {
     jdbc.update("DELETE FROM appointment WHERE dealership_id = ?", dealershipId);
-    jdbc.update("DELETE FROM vehicle WHERE id = ?", vehicleId);
+    jdbc.update("DELETE FROM vehicle WHERE customer_id = ?", customerId);
     jdbc.update("DELETE FROM customer WHERE id IN (?, ?)", customerId, otherCustomerId);
-    jdbc.update("DELETE FROM technician WHERE id = ?", technicianId);
-    jdbc.update("DELETE FROM service_bay WHERE id = ?", bayId);
+    jdbc.update("DELETE FROM technician WHERE dealership_id = ?", dealershipId);
+    jdbc.update("DELETE FROM service_bay WHERE dealership_id = ?", dealershipId);
     jdbc.update("DELETE FROM service_type WHERE id = ?", serviceTypeId);
+    skillIds.forEach(id -> jdbc.update("DELETE FROM skill WHERE id = ?", id));
     jdbc.update("DELETE FROM dealership WHERE id = ?", dealershipId);
+  }
+
+  private static String randomVin() {
+    return UUID.randomUUID().toString().replace("-", "").substring(0, 17).toUpperCase(Locale.ROOT);
   }
 
   /** A request body booking the fixture's vehicle and service at {@code startAt}. */

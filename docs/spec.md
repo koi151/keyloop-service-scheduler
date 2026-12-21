@@ -131,9 +131,11 @@ order:
    offset, invalid `Idempotency-Key` → 400 `invalid-request`.
 2. **Idempotency**, if a key is sent (BR-11) → 200 replay or 422
    `idempotency-key-reused`.
-3. **Existence** of dealership, service type, customer and vehicle → 404 `not-found`.
-4. **Booking rules**: start in the future (BR-2), inside one opening window (BR-3),
-   vehicle owned by the customer (BR-6) → 400 with the matching type.
+3. **Existence**, checked in this order: dealership, service type, customer, vehicle → 404
+   `not-found` naming the first one missing.
+4. **Booking rules**, checked in this order: start in the future (BR-2), inside one
+   opening window (BR-3), vehicle owned by the customer (BR-6) → 400 with the matching
+   type.
 5. **Vehicle already booked** in the interval (BR-7) → 409 `vehicle-already-booked`.
 6. **Availability** (BR-4, BR-5, BR-8, BR-9) → 201, or 409 `slot-unavailable`.
 

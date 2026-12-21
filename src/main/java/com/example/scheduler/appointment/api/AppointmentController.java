@@ -154,6 +154,29 @@ class AppointmentController {
                             "id": "9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90"
                           }
                           """)))
+  @ApiResponse(
+      responseCode = "409",
+      description =
+          "Type `/problems/slot-unavailable`: no service bay of the dealership is free for the"
+              + " whole interval together with a free technician who holds every skill the"
+              + " service type requires. Choose another time or dealership; retrying the same"
+              + " request is allowed but will usually fail again.",
+      content =
+          @Content(
+              mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+              schema = @Schema(implementation = ProblemDetail.class),
+              examples =
+                  @ExampleObject(
+                      value =
+                          """
+                          {
+                            "type": "/problems/slot-unavailable",
+                            "title": "Slot unavailable",
+                            "status": 409,
+                            "detail": "No service bay and qualified technician are both free from 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z.",
+                            "instance": "/api/v1/appointments"
+                          }
+                          """)))
   ResponseEntity<AppointmentResponse> book(@Valid @RequestBody BookAppointmentRequest request) {
     Appointment appointment = bookAppointment.book(request.toDomain());
     return ResponseEntity.created(URI.create(BASE_PATH + "/" + appointment.id().value()))

@@ -2,9 +2,11 @@ package com.example.scheduler.appointment.application;
 
 import com.example.scheduler.appointment.domain.Appointment;
 import com.example.scheduler.appointment.domain.AppointmentStore;
+import com.example.scheduler.appointment.domain.BookingRequest;
 import com.example.scheduler.appointment.domain.FreePairFinder;
 import com.example.scheduler.appointment.domain.PlannedBooking;
 import com.example.scheduler.appointment.domain.ResourcePair;
+import com.example.scheduler.appointment.domain.SlotUnavailableException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,11 +27,11 @@ class BookingAttempt {
 
   @Transactional
   Appointment tryBook(PlannedBooking booking) {
+    BookingRequest request = booking.request();
     ResourcePair pair =
         freePairs
-            .findFirstFreePair(booking.request().dealershipId(), booking.slot())
-            .orElseThrow(() ->
-                new UnsupportedOperationException("TODO: 409 slot-unavailable, no free pair"));
+            .findFirstFreePair(request.dealershipId(), request.serviceTypeId(), booking.slot())
+            .orElseThrow(() -> SlotUnavailableException.noFreePair(booking.slot()));
     return appointments.insert(booking, pair);
   }
 }

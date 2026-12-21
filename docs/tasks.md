@@ -108,15 +108,15 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 - **ACs covered.** AC-2, AC-3, AC-4, AC-7, AC-10.
 - **Depends on.** S2.
 - **Done.**
-  - [ ] Native query in `appointment.infrastructure`, read-only across module tables
+  - [x] Native query in `appointment.infrastructure`, read-only across module tables
         (documented exception, `system-design.md` Section 3).
-  - [ ] `slot-unavailable` when no pair exists.
-  - [ ] Tests: `rejectsWhenAllBaysAreBusy`,
+  - [x] `slot-unavailable` when no pair exists.
+  - [x] Tests: `rejectsWhenAllBaysAreBusy`,
         `rejectsWhenBayIsFreeButNoQualifiedTechnician`,
         `choosesTechnicianWhoHoldsEveryRequiredSkill`,
         `choosesLowestBayCodeThenLowestTechnicianCode`,
         `acceptsBookingThatStartsWhenAnotherEnds`.
-  - [ ] Common items.
+  - [x] Common items.
 
 ## S4 Conflict handling and bounded retry
 

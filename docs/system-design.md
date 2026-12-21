@@ -174,7 +174,7 @@ sequenceDiagram
         S->>A: tryBook(command)
         A->>DB: BEGIN, candidate query (free bay x qualified technician)
         alt no candidate
-            A-->>S: NoCandidateException
+            A-->>S: SlotUnavailableException
             Note over S: 409 slot-unavailable
         else candidate found
             A->>DB: INSERT appointment, flush

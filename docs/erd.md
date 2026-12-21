@@ -913,9 +913,10 @@ for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 throw new SlotUnavailableException(); // HTTP 409 slot-unavailable
 ```
 
-`VehicleAlreadyBookedException` and `NoCandidateException` are not caught by the loop;
-they become HTTP 409 responses. For a request with an `Idempotency-Key`, every 409 first
-goes through one more look-up by key (`system-design.md` Section 6.5).
+`VehicleAlreadyBookedException` and `SlotUnavailableException` when no pair is free are not
+caught by the loop; they become HTTP 409 responses. For a request with an
+`Idempotency-Key`, every 409 first goes through one more look-up by key
+(`system-design.md` Section 6.5).
 
 ### A.3 Trying the guards by hand (with the seed in 6.2)
 

@@ -109,6 +109,22 @@ paths:
             \ customer or vehicle does not exist, checked in that order. The extra\
             \ members `resource` (`dealership`, `serviceType`, `customer` or `vehicle`)\
             \ and `id` name the first one missing. Fix the id; retrying will not help."
+        "409":
+          content:
+            application/problem+json:
+              example:
+                type: /problems/slot-unavailable
+                title: Slot unavailable
+                status: 409
+                detail: No service bay and qualified technician are both free from
+                  2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z.
+                instance: /api/v1/appointments
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Type `/problems/slot-unavailable`: no service bay of the dealership\
+            \ is free for the whole interval together with a free technician who holds\
+            \ every skill the service type requires. Choose another time or dealership;\
+            \ retrying the same request is allowed but will usually fail again."
       summary: Book a service appointment
       tags:
       - appointments
