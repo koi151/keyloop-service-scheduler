@@ -10,7 +10,8 @@ public interface FreePairFinder {
 
   /**
    * The free pair with the lowest bay code, then the lowest technician code, or empty if none is
-   * free. The answer may be stale by the time it is used: only the insert decides.
+   * free. Stays true until the end of the transaction only for a caller holding the {@link
+   * DealershipLock}; in any case the insert decides.
    */
   Optional<ResourcePair> findFirstFreePair(
       DealershipId dealershipId, ServiceTypeId serviceTypeId, TimeSlot slot);

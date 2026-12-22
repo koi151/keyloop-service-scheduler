@@ -127,6 +127,18 @@ class RejectBookingIT {
         "start-not-in-future");
   }
 
+  @ParameterizedTest(name = "{0}")
+  @CsvSource({
+    // The fixed clock's now is 2030-01-01T00:00Z.
+    "just over a year from now, 2031-01-01T10:00:00Z",
+    "after the last instant PostgreSQL can store, +294277-01-04T10:00:00Z",
+    "the last date-time Java can parse, +999999999-12-31T23:59:59-18:00",
+  })
+  @DisplayName("AC-23: a start more than a year from now gives start-too-far-ahead, never a 500")
+  void rejectsStartBeyondTheBookingHorizon(String caseName, String startAt) {
+    problem(api.postJson(PATH, fixture.bookingJson(startAt)), 400, "start-too-far-ahead");
+  }
+
   @Test
   @DisplayName("AC-13: a vehicle of another customer gives vehicle-not-owned")
   void rejectsVehicleOfAnotherCustomer() {
@@ -147,6 +159,9 @@ class RejectBookingIT {
     // 2029-12-23 is a Sunday in the past.
     "start before opening hours and owner, other-customer, 2029-12-23T10:00:00Z, 400,"
         + " start-not-in-future",
+    // 2031-01-05 is a Sunday more than a year from now.
+    "horizon before opening hours and owner, other-customer, 2031-01-05T10:00:00Z, 400,"
+        + " start-too-far-ahead",
     "opening hours before owner, other-customer, 2030-01-06T10:00:00Z, 400,"
         + " outside-opening-hours",
     // 2029-12-24 is a Monday in the past; the only bay is booked then.

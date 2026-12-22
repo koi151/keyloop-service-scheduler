@@ -99,6 +99,25 @@ class IdempotencyIT {
   }
 
   @Test
+  @DisplayName(
+      "AC-24, BR-10: nanoseconds in the start are cut to microseconds: the booking, a read and a"
+          + " replay sent with microseconds show the same start")
+  void cutsStartToMicrosecondsBeforeStoringAndComparing() {
+    // PostgreSQL alone would round .123456789 up to .123457.
+    String microseconds = "2030-01-07T10:00:00.123456Z";
+
+    HttpResponse<String> booked =
+        api.postJson(PATH, fixture.bookingJson("2030-01-07T10:00:00.123456789Z"), key);
+    HttpResponse<String> read = api.get(PATH + "/" + id(booked));
+    HttpResponse<String> replayed = api.postJson(PATH, fixture.bookingJson(microseconds), key);
+
+    assertThat(replayed.statusCode()).isEqualTo(200);
+    assertThat(List.of(booked, read, replayed))
+        .extracting(response -> JsonPath.parse(response.body()).read("$.startAt", String.class))
+        .containsOnly(microseconds);
+  }
+
+  @Test
   @DisplayName("AC-17: a different body with a used key gives idempotency-key-reused; no new row")
   void rejectsSameKeyWithDifferentBody() {
     assertThat(api.postJson(PATH, fixture.bookingJson(TEN), key).statusCode()).isEqualTo(201);

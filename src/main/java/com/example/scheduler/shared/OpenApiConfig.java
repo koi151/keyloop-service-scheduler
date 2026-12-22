@@ -5,13 +5,20 @@ import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.ArraySchema;
+import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.IntegerSchema;
+import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.ObjectSchema;
+import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.HeaderParameter;
 import io.swagger.v3.oas.models.parameters.Parameter;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.servers.Server;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,7 +39,10 @@ class OpenApiConfig {
                 .description(
                     "Books vehicle service appointments at a dealership. A booking is confirmed"
                         + " only when a service bay and a technician are both free for"
-                        + " the whole service. Errors use RFC 9457 problem details."))
+                        + " the whole service. Errors use RFC 9457 problem details; besides the"
+                        + " ones listed with each operation, an unknown path answers 404 and an"
+                        + " unsupported method 405 (the `Allow` header lists the supported ones),"
+                        + " both with type `about:blank`."))
         // A fixed server keeps the generated document identical on every run (the contract
         // test compares it as text); otherwise springdoc writes the random test port into it.
         .servers(List.of(new Server().url("http://localhost:8080").description("Local run")));
@@ -52,14 +62,13 @@ class OpenApiConfig {
         "type",
         new StringSchema()
             .format("uri-reference")
-            .description("Stable error type, /problems/<name>; decide what to do from this."));
+            .description(
+                "Stable error type, /problems/<name>; decide what to do from this. `about:blank`"
+                    + " means the HTTP status says it all."));
     problem.addProperty("title", new StringSchema().description("Short summary of the type."));
     problem.addProperty("status", new IntegerSchema().description("HTTP status code."));
     problem.addProperty(
         "detail", new StringSchema().description("What went wrong with this request."));
-    problem.addProperty(
-        "instance",
-        new StringSchema().format("uri-reference").description("Path of the request that failed."));
     problem.addProperty(
         "errors",
         new ArraySchema()
@@ -77,12 +86,16 @@ class OpenApiConfig {
   }
 
   /**
-   * Documents {@link RequestIdFilter} on every operation: the optional request header, and the
-   * header every response carries (spec NFR-3).
+   * Documents what no controller declares: the errors every operation can answer from {@link
+   * ProblemDetailsHandler}, then {@link RequestIdFilter}'s optional request header and the header
+   * every response, those errors included, carries (spec NFR-3).
    */
   @Bean
-  OpenApiCustomizer requestIdHeader() {
+  OpenApiCustomizer commonErrorsAndRequestId() {
     return openApi -> {
+      openApi.getPaths().values().stream()
+          .flatMap(path -> path.readOperations().stream())
+          .forEach(OpenApiConfig::addCommonErrors);
       openApi
           .getComponents()
           .addParameters(REQUEST_ID, requestIdParameter())
@@ -91,6 +104,57 @@ class OpenApiConfig {
           .flatMap(path -> path.readOperations().stream())
           .forEach(OpenApiConfig::referToRequestId);
     };
+  }
+
+  private static void addCommonErrors(Operation operation) {
+    ApiResponses responses = operation.getResponses();
+    responses.addApiResponse(
+        "406",
+        untypedProblem(
+            "Not Acceptable",
+            406,
+            "The `Accept` header allows no JSON. Accept `application/json`; errors come as"
+                + " `application/problem+json` in any case.",
+            "Acceptable representations: [application/json]."));
+    String retryAdvice = "";
+    if (operation.getRequestBody() != null) {
+      retryAdvice =
+          " The booking may or may not have been stored; if it was sent with an `Idempotency-Key`,"
+              + " send it again with the same key.";
+      responses.addApiResponse(
+          "415",
+          untypedProblem(
+              "Unsupported Media Type",
+              415,
+              "The body is not sent as JSON. Send `Content-Type: application/json`.",
+              "Content-Type 'text/plain' is not supported."));
+    }
+    responses.addApiResponse(
+        "500",
+        untypedProblem(
+            "Internal Server Error",
+            500,
+            "The server failed unexpectedly; the body has no detail of the failure. Quote the"
+                + " `X-Request-Id` header when reporting it."
+                + retryAdvice,
+            ProblemDetailsHandler.UNEXPECTED_FAILURE));
+  }
+
+  /** A response whose problem type is {@code about:blank}. */
+  private static ApiResponse untypedProblem(
+      String title, int status, String description, String exampleDetail) {
+    Map<String, Object> example = new LinkedHashMap<>();
+    example.put("type", "about:blank");
+    example.put("title", title);
+    example.put("status", status);
+    example.put("detail", exampleDetail);
+    MediaType body =
+        new MediaType()
+            .schema(new Schema<>().$ref("#/components/schemas/ProblemDetail"))
+            .example(example);
+    return new ApiResponse()
+        .description("Type `about:blank`: " + description)
+        .content(new Content().addMediaType("application/problem+json", body));
   }
 
   private static void referToRequestId(Operation operation) {

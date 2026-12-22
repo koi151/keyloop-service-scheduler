@@ -20,8 +20,8 @@ public class BookingMetrics {
 
   /**
    * Counts the request under its outcome, if it has one, and records its attempts and lost races.
-   * Attempts are recorded only for requests that made one, so their mean shows contention, not the
-   * share of requests rejected earlier.
+   * Attempts are recorded only for requests that made one, so their mean shows how often races are
+   * lost, not the share of requests rejected earlier.
    */
   public void record(Optional<BookingOutcome> outcome, BookingProgress progress) {
     outcome.ifPresent(present -> registry.counter(REQUESTS, "outcome", present.tag()).increment());

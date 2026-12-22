@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -56,8 +55,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * The retry loop around {@link BookingAttempt}, and the second idempotency look-up before a 409,
  * with the attempt and the store replaced by test doubles: a lost race, or a twin request
  * committing between the two look-ups, cannot be produced on demand against a real database (spec
- * AC-8, system-design.md Section 6.5). The parallel HTTP tests cover the same paths without control
- * over timing.
+ * AC-8, system-design.md Section 6.5). The parallel HTTP tests cover the second look-up without
+ * control over timing; the dealership lock keeps them from losing races.
  */
 class BookAppointmentServiceTest {
 
@@ -164,23 +163,6 @@ class BookAppointmentServiceTest {
     verify(attempt, times(1)).tryBook(any(PlannedBooking.class));
   }
 
-  @Test
-  @DisplayName(
-      "BR-11: a twin with the same key booked the vehicle after the first look-up; the 409 is"
-          + " replaced by its appointment")
-  void replaysInsteadOfVehicleConflictForSameKey() {
-    Appointment twin = mock(Appointment.class);
-    when(appointments.findByKey(KEY))
-        .thenReturn(Optional.empty())
-        .thenReturn(Optional.of(new KeyedAppointment(twin, RequestFingerprint.of(request))));
-    when(appointments.vehicleIsBooked(any(VehicleId.class), any(TimeSlot.class))).thenReturn(true);
-
-    BookingResult result = service.book(request, Optional.of(KEY), progress);
-
-    assertThat(result).isEqualTo(new BookingResult.Replayed(twin));
-    verify(attempt, never()).tryBook(any(PlannedBooking.class));
-  }
-
   @ParameterizedTest(name = "{0}")
   @MethodSource("attemptConflicts")
   @DisplayName(
@@ -208,7 +190,10 @@ class BookAppointmentServiceTest {
             Optional.of(
                 new KeyedAppointment(
                     mock(Appointment.class), new RequestFingerprint("other-request"))));
-    when(appointments.vehicleIsBooked(any(VehicleId.class), any(TimeSlot.class))).thenReturn(true);
+    when(attempt.tryBook(any(PlannedBooking.class)))
+        .thenThrow(
+            VehicleAlreadyBookedException.overlapping(
+                request.vehicleId(), TimeSlot.starting(MONDAY_TEN, Duration.ofMinutes(60))));
 
     assertThatThrownBy(() -> service.book(request, Optional.of(KEY), progress))
         .isInstanceOf(IdempotencyKeyReusedException.class);

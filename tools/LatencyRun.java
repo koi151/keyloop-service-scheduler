@@ -22,14 +22,15 @@ import java.util.concurrent.atomic.AtomicInteger;
  * client-side latency of {@code POST /api/v1/appointments} is reported as percentiles.
  *
  * <p>Every request books its own hour (one oil change per weekday hour, 08:00 to 17:00 in
- * Europe/London, weeks ahead of the demo booking), so no two requests compete for a bay,
- * technician or vehicle: the run measures the uncontended path, as NFR-2 asks. Requires a demo
- * database (`docker compose up`). The bookings it makes stay, so a second run on the same database
- * needs another {@code weeksAhead} (or {@code docker compose down -v} first). Only 201 answers are
+ * Europe/London, from four weeks after the demo booking), so no two requests compete for a bay,
+ * technician or vehicle; as they are all for one dealership, their short transactions still run one
+ * after the other, which is the case NFR-2 asks about. Requires a demo database (`docker compose
+ * up`). The bookings stay and the default run fills most of the year that can be booked ahead, so
+ * recreate the database ({@code docker compose down -v}) before another run. Only 201 answers are
  * timed, and no latency is reported if any answer was not 201.
  *
- * <p>Usage: {@code java tools/LatencyRun.java [baseUrl] [clients] [requests] [warmup] [weeksAhead]}
- * (defaults: http://localhost:8080 20 2000 200 4). Not part of the build.
+ * <p>Usage: {@code java tools/LatencyRun.java [baseUrl] [clients] [requests] [warmup]}
+ * (defaults: http://localhost:8080 20 2000 200). Not part of the build.
  */
 public final class LatencyRun {
 
@@ -37,6 +38,7 @@ public final class LatencyRun {
   /** RFC 3339 with seconds and a numeric offset, as in the API contract's examples. */
   private static final DateTimeFormatter START_AT =
       DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx");
+  private static final int WEEKS_AHEAD = 4;
   private static final int FIRST_HOUR = 8;
   private static final int HOURS_PER_DAY = 10;
   private static final String DEALERSHIP = "10000000-0000-0000-0000-000000000001";
@@ -53,11 +55,10 @@ public final class LatencyRun {
     int clients = args.length > 1 ? Integer.parseInt(args[1]) : 20;
     int requests = args.length > 2 ? Integer.parseInt(args[2]) : 2000;
     int warmup = args.length > 3 ? Integer.parseInt(args[3]) : 200;
-    int weeksAhead = args.length > 4 ? Integer.parseInt(args[4]) : 4;
     LocalDate firstMonday =
         LocalDate.now(LONDON)
             .with(TemporalAdjusters.next(DayOfWeek.MONDAY))
-            .plusWeeks(weeksAhead);
+            .plusWeeks(WEEKS_AHEAD);
     HttpClient client = HttpClient.newHttpClient();
     URI uri = URI.create(baseUrl + "/api/v1/appointments");
 
@@ -71,7 +72,7 @@ public final class LatencyRun {
         "Wall time %.1f s, %.0f requests/s; non-201 answers: %d%n",
         result.wallNanos() / 1e9, requests / (result.wallNanos() / 1e9), result.failures());
     if (result.failures() > 0) {
-      System.out.println("Not every answer was 201: no latency reported. Use another weeksAhead.");
+      System.out.println("Not every answer was 201: no latency reported. Recreate the database first.");
       System.exit(1);
     }
     List<Long> micros = result.micros();

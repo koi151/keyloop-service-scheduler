@@ -8,6 +8,7 @@ import com.example.scheduler.support.FixedClock;
 import com.example.scheduler.support.PostgresContainer;
 import com.jayway.jsonpath.JsonPath;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,8 +30,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Parallel bookings for overlapping slots, released together by a latch, on real PostgreSQL: the
- * exclusion constraints decide, losers retry or get 409, and nobody gets a 5xx (spec BR-4, BR-7,
+ * Parallel bookings for overlapping slots, released together by a latch, on real PostgreSQL: every
+ * free pair is used, the others get the documented 409, and nobody gets a 5xx (spec BR-4, BR-7,
  * BR-9).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -40,6 +41,9 @@ class ConcurrentBookingIT {
   private static final String PATH = "/api/v1/appointments";
   private static final int PARALLEL_REQUESTS = 8;
   private static final String TEN = "2030-01-07T10:00:00Z";
+
+  /** Bookings that make each other wait for deadlock detection take a second per wait or more. */
+  private static final Duration BURST_LIMIT = Duration.ofSeconds(5);
 
   @LocalServerPort int port;
   @Autowired JdbcTemplate jdbc;
@@ -88,13 +92,64 @@ class ConcurrentBookingIT {
 
     List<HttpResponse<String>> responses = bookInParallel(2);
 
-    assertThat(responses).allSatisfy(response -> assertThat(response.statusCode()).isEqualTo(201));
-    List<String> bays =
-        responses.stream().map(response -> read(response, "$.serviceBayId")).toList();
-    List<String> technicians =
-        responses.stream().map(response -> read(response, "$.technicianId")).toList();
-    assertThat(bays).doesNotHaveDuplicates();
-    assertThat(technicians).doesNotHaveDuplicates();
+    assertAllBookedOnDistinctPairs(responses);
+  }
+
+  @Test
+  @DisplayName(
+      "AC-21: 10 free bays and technicians, 10 parallel requests: all 201 in reasonable time, each"
+          + " with its own bay and technician")
+  void parallelRequestsUseEveryFreePair() throws Exception {
+    for (int i = 2; i <= 10; i++) {
+      fixture.addBay("BAY-%02d".formatted(i));
+      fixture.addTechnician("T-%02d".formatted(i));
+    }
+
+    long start = System.nanoTime();
+    List<HttpResponse<String>> responses = bookInParallel(10);
+    Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+
+    assertAllBookedOnDistinctPairs(responses);
+    assertThat(elapsed).isLessThan(BURST_LIMIT);
+  }
+
+  @Test
+  @DisplayName(
+      "AC-21: 10 free bays but only 5 of 10 technicians qualified, 5 parallel requests: all 201,"
+          + " each with its own bay and its own qualified technician")
+  void parallelRequestsUseEveryQualifiedTechnician() throws Exception {
+    UUID skill = fixture.addSkill();
+    fixture.requireSkill(skill);
+    List<String> qualified = new ArrayList<>();
+    for (int i = 2; i <= 10; i++) {
+      fixture.addBay("BAY-%02d".formatted(i));
+      UUID technician = fixture.addTechnician("T-%02d".formatted(i));
+      if (i % 2 == 0) {
+        fixture.grantSkill(technician, skill);
+        qualified.add(technician.toString());
+      }
+    }
+
+    List<HttpResponse<String>> responses = bookInParallel(5);
+
+    assertAllBookedOnDistinctPairs(responses);
+    assertThat(responses)
+        .extracting(response -> read(response, "$.technicianId"))
+        .containsExactlyInAnyOrderElementsOf(qualified);
+  }
+
+  @Test
+  @DisplayName(
+      "AC-22: one free pair, two identical parallel requests without a key: one 201, the other"
+          + " vehicle-already-booked, since the vehicle is checked before availability")
+  void parallelRequestsForSameVehicleAndOnlyPairReportTheVehicle() throws Exception {
+    String body = fixture.bookingJson(TEN);
+
+    List<HttpResponse<String>> responses =
+        sendInParallel(List.of(() -> api.postJson(PATH, body), () -> api.postJson(PATH, body)));
+
+    assertOneBookedAndOneVehicleConflict(responses);
+    assertThat(fixture.appointmentCount()).isEqualTo(1);
   }
 
   @Test
@@ -111,12 +166,31 @@ class ConcurrentBookingIT {
                 () -> api.postJson(PATH, fixture.bookingJson(TEN)),
                 () -> api.postJson(PATH, fixture.bookingJson("2030-01-07T10:30:00Z"))));
 
-    assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(201, 409);
-    assertThat(responses)
-        .filteredOn(response -> response.statusCode() == 409)
-        .allSatisfy(response ->
-            assertThat(read(response, "$.type")).isEqualTo("/problems/vehicle-already-booked"));
+    assertOneBookedAndOneVehicleConflict(responses);
     assertThat(fixture.appointmentCount()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName(
+      "AC-9: the same vehicle booked at two dealerships in parallel, which take different locks:"
+          + " the vehicle constraint lets one through, the other gets vehicle-already-booked")
+  void parallelRequestsForSameVehicleAtTwoDealershipsGiveOneBooking() throws Exception {
+    BookingFixture elsewhere = BookingFixture.create(jdbc);
+    try {
+      List<HttpResponse<String>> responses =
+          sendInParallel(
+              List.of(
+                  () -> api.postJson(PATH, fixture.bookingJson(TEN)),
+                  () ->
+                      api.postJson(
+                          PATH,
+                          fixture.bookingJson(Map.of("dealershipId", elsewhere.dealershipId)))));
+
+      assertOneBookedAndOneVehicleConflict(responses);
+      assertThat(fixture.appointmentCount() + elsewhere.appointmentCount()).isEqualTo(1);
+    } finally {
+      elsewhere.delete();
+    }
   }
 
   @Test
@@ -155,6 +229,24 @@ class ConcurrentBookingIT {
         .allSatisfy(response ->
             assertThat(read(response, "$.type")).isEqualTo("/problems/idempotency-key-reused"));
     assertThat(fixture.appointmentCount()).isEqualTo(1);
+  }
+
+  private static void assertAllBookedOnDistinctPairs(List<HttpResponse<String>> responses) {
+    assertThat(responses).extracting(HttpResponse::statusCode).containsOnly(201);
+    assertThat(responses)
+        .extracting(response -> read(response, "$.serviceBayId"))
+        .doesNotHaveDuplicates();
+    assertThat(responses)
+        .extracting(response -> read(response, "$.technicianId"))
+        .doesNotHaveDuplicates();
+  }
+
+  private static void assertOneBookedAndOneVehicleConflict(List<HttpResponse<String>> responses) {
+    assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(201, 409);
+    assertThat(responses)
+        .filteredOn(response -> response.statusCode() == 409)
+        .allSatisfy(response ->
+            assertThat(read(response, "$.type")).isEqualTo("/problems/vehicle-already-booked"));
   }
 
   /** Sends one booking per new vehicle, all for Monday 10:00, released at the same moment. */

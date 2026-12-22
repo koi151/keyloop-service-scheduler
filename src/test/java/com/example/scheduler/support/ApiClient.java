@@ -58,6 +58,16 @@ public final class ApiClient implements AutoCloseable {
     return send(request);
   }
 
+  /** Sends any other request, for calls the API does not support. */
+  public HttpResponse<String> send(
+      String method, String path, String body, Map<String, String> headers) {
+    HttpRequest.Builder request =
+        HttpRequest.newBuilder(URI.create(baseUrl + path))
+            .method(method, HttpRequest.BodyPublishers.ofString(body));
+    headers.forEach(request::header);
+    return send(request);
+  }
+
   private HttpResponse<String> send(HttpRequest.Builder request) {
     try {
       // Bounded, so a server that hangs fails the test instead of blocking the build.

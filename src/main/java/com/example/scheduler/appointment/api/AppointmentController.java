@@ -58,7 +58,7 @@ class AppointmentController {
           "Books the service for the vehicle at the dealership, starting at the requested time"
               + " and ending after the service type's duration. The booking is confirmed only if"
               + " one service bay and one technician of that dealership are both free for the"
-              + " whole interval; the response names the bay and technician that were reserved.")
+              + " whole interval; the response has the ids of the bay and technician that were reserved.")
   @ApiResponse(
       responseCode = "201",
       description = "Booked. The body is the new appointment.",
@@ -87,6 +87,8 @@ class AppointmentController {
               + " every missing field, or the first value that could not be parsed. Fix the request.\n"
               + "- `/problems/start-not-in-future`: the start is not later than now. Choose a"
               + " later time.\n"
+              + "- `/problems/start-too-far-ahead`: the start is more than one year from now."
+              + " Choose an earlier time.\n"
               + "- `/problems/outside-opening-hours`: the appointment does not fit inside one"
               + " opening window of the dealership, in its local time, or the dealership is"
               + " closed that day. Choose another time.\n"
@@ -106,7 +108,6 @@ class AppointmentController {
                           "title": "Invalid request",
                           "status": 400,
                           "detail": "The request is invalid; see errors for each field.",
-                          "instance": "/api/v1/appointments",
                           "errors": [
                             { "field": "startAt", "message": "must not be null" },
                             { "field": "vehicleId", "message": "must not be null" }
@@ -121,8 +122,18 @@ class AppointmentController {
                           "type": "/problems/start-not-in-future",
                           "title": "Start is not in the future",
                           "status": 400,
-                          "detail": "The start 2020-01-06T10:00:00Z is not later than now.",
-                          "instance": "/api/v1/appointments"
+                          "detail": "The start 2020-01-06T10:00:00Z is not later than now."
+                        }
+                        """),
+                @ExampleObject(
+                    name = "start-too-far-ahead",
+                    value =
+                        """
+                        {
+                          "type": "/problems/start-too-far-ahead",
+                          "title": "Start is too far ahead",
+                          "status": 400,
+                          "detail": "The start 2040-01-02T10:00:00Z is later than 2030-12-22T09:30:00Z, one year from now."
                         }
                         """),
                 @ExampleObject(
@@ -133,8 +144,7 @@ class AppointmentController {
                           "type": "/problems/outside-opening-hours",
                           "title": "Outside opening hours",
                           "status": 400,
-                          "detail": "The appointment from 2030-01-07T17:30:00Z to 2030-01-07T18:30:00Z is not inside one opening window of the dealership.",
-                          "instance": "/api/v1/appointments"
+                          "detail": "The appointment from 2030-01-07T17:30:00Z to 2030-01-07T18:30:00Z is not inside one opening window of the dealership."
                         }
                         """),
                 @ExampleObject(
@@ -145,8 +155,7 @@ class AppointmentController {
                           "type": "/problems/vehicle-not-owned",
                           "title": "Vehicle not owned by customer",
                           "status": 400,
-                          "detail": "Vehicle 70000000-0000-0000-0000-000000000002 does not belong to customer 60000000-0000-0000-0000-000000000003.",
-                          "instance": "/api/v1/appointments"
+                          "detail": "Vehicle 70000000-0000-0000-0000-000000000002 does not belong to customer 60000000-0000-0000-0000-000000000003."
                         }
                         """)
               }))
@@ -170,7 +179,6 @@ class AppointmentController {
                             "title": "Resource not found",
                             "status": 404,
                             "detail": "No vehicle with id 9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90.",
-                            "instance": "/api/v1/appointments",
                             "resource": "vehicle",
                             "id": "9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90"
                           }
@@ -200,8 +208,7 @@ class AppointmentController {
                           "type": "/problems/slot-unavailable",
                           "title": "Slot unavailable",
                           "status": 409,
-                          "detail": "No service bay and qualified technician are both free from 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z.",
-                          "instance": "/api/v1/appointments"
+                          "detail": "No service bay and qualified technician are both free from 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z."
                         }
                         """),
                 @ExampleObject(
@@ -212,8 +219,7 @@ class AppointmentController {
                           "type": "/problems/vehicle-already-booked",
                           "title": "Vehicle already booked",
                           "status": 409,
-                          "detail": "Vehicle 70000000-0000-0000-0000-000000000001 already has an appointment overlapping 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z.",
-                          "instance": "/api/v1/appointments"
+                          "detail": "Vehicle 70000000-0000-0000-0000-000000000001 already has an appointment overlapping 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z."
                         }
                         """)
               }))
@@ -234,8 +240,7 @@ class AppointmentController {
                             "type": "/problems/idempotency-key-reused",
                             "title": "Idempotency key reused",
                             "status": 422,
-                            "detail": "The Idempotency-Key was already used for a different request; use a new key.",
-                            "instance": "/api/v1/appointments"
+                            "detail": "The Idempotency-Key was already used for a different request; use a new key."
                           }
                           """)))
   ResponseEntity<AppointmentResponse> book(
@@ -246,7 +251,7 @@ class AppointmentController {
                       + " key returns the appointment it booked (200) instead of booking again;"
                       + " the same key with a different request is rejected (422). Requests are"
                       + " the same when their five fields are equal: ids in any letter case,"
-                      + " `startAt` as the same instant in any offset. A request that failed"
+                      + " `startAt` as the same instant in any offset, to the microsecond. A request that failed"
                       + " stored nothing, so its key can be used again.")
           @RequestHeader(name = IDEMPOTENCY_KEY, required = false)
           @Size(min = 1, max = IdempotencyKey.MAX_LENGTH)
@@ -291,7 +296,6 @@ class AppointmentController {
                             "title": "Invalid request",
                             "status": 400,
                             "detail": "The request is invalid; see errors for each field.",
-                            "instance": "/api/v1/appointments/not-a-uuid",
                             "errors": [ { "field": "id", "message": "must be a UUID" } ]
                           }
                           """)))
@@ -314,7 +318,6 @@ class AppointmentController {
                             "title": "Resource not found",
                             "status": 404,
                             "detail": "No appointment with id 9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90.",
-                            "instance": "/api/v1/appointments/9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90",
                             "resource": "appointment",
                             "id": "9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90"
                           }

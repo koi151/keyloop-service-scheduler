@@ -58,7 +58,8 @@ final class BookingObservationInterceptor implements HandlerInterceptor {
         || !(request.getAttribute(STARTED_AT) instanceof Long startedAt)) {
       return;
     }
-    // An exception no handler resolved still leaves status 200 here; the container answers 500.
+    // ProblemDetailsHandler answers every exception it gets; if even that failed, the exception
+    // arrives here with status 200 still set, and the container answers 500.
     int status =
         exception == null ? response.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR.value();
     Optional<BookingOutcome> outcome = outcomeOf(progress, status);

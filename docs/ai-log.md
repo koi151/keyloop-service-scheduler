@@ -13,6 +13,8 @@ verified, not just accepted.
   input. It informed decisions; it never made them.
 - **Review subagent:** a separate Claude instance started only to review a draft, without
   the main agent's reasoning, so its read is independent.
+- **Final reviews** (entries 20 to 24): two independent AI reviews of the finished system,
+  run outside the main agent's session.
 
 **Summary.**
 
@@ -37,6 +39,11 @@ verified, not just accepted.
 | 17 | 2026-12-22 | Constraint matched on locale-dependent quotes; deadlock path untested | Main agent (slice S4) | Code and test review subagents |
 | 18 | 2026-12-22 | Fingerprint tests that could not fail | Main agent (slice S6) | Test review subagent |
 | 19 | 2026-12-22 | Summary log line reported 200 for an unhandled failure | Main agent (slice S7) | Code review subagent |
+| 20 | 2026-12-22 | Parallel bookings refused, after seconds, while pairs were free | Main agent (design, slice S4 and its tests) | Independent review that ran bursts |
+| 21 | 2026-12-22 | Wrong 409 for the loser of a race for one vehicle | Main agent (slice S5) | Independent review that ran probes |
+| 22 | 2026-12-22 | "Every failure is problem details" and "every log line has the id" were not true | Main agent (slices S1, S7, README) | Independent review that ran probes |
+| 23 | 2026-12-22 | Extreme and over-precise start times | Main agent (slice S2) | Independent review that ran probes |
+| 24 | 2026-12-22 | Documents describing what was not built | Main agent (documents) | Independent reviews |
 
 ---
 
@@ -332,3 +339,86 @@ verified, not just accepted.
   `infrastructure`, the only layer that reads SQLStates.
 - **Where it lives now:** `appointment/api/BookingObservationInterceptor.java`,
   `appointment/infrastructure/DatabaseConflicts.java`.
+
+## 20. Parallel bookings refused, after seconds, while pairs were free
+
+- **Date:** 2026-12-22
+- **Proposal and source:** the main agent's design let parallel attempts run freely, with
+  the exclusion constraints and 3 attempts to sort them out, and rejected "application-level
+  locks" because they do not hold across instances. It explained deadlocks as two inserts
+  waiting on two constraints in opposite order, handled as an occasional lost race. Its concurrency tests used two
+  requests for two pairs, or many requests for a single pair, and all passed.
+- **How it was caught:** after the last slice, two independent reviews. The first only read
+  the code: it saw that a request can be refused while a pair is free, but took that for
+  lost races and proposed more attempts, which would have added more waiting. The second
+  ran bursts: 10 parallel requests for 10 free pairs gave 1 to 3 bookings and took up to
+  28 s, and a booking at another dealership waited up to 9 s. Every request picks the same
+  lowest pair, the inserts deadlock on it, and PostgreSQL resolves each deadlock only
+  after a second. Before the fix the new test showed the same: 4 of 10 booked, in 7 s.
+- **Fix:** each attempt first takes a PostgreSQL advisory lock for the dealership, as a
+  statement of its own before the candidate query. The same burst books 10 of 10 in 0.2 s.
+  The exclusion constraints and the 3 attempts stay. The guidelines now ask for a burst
+  test, because the gap was in the tests as much as in the design.
+- **Where it lives now:** `docs/system-design.md` Sections 6.3 and 6.4 and D11,
+  `appointment/domain/DealershipLock.java`,
+  `appointment/infrastructure/SqlDealershipLock.java`,
+  `appointment/application/BookingAttempt.java`, `ConcurrentBookingIT`.
+
+## 21. Wrong 409 for the loser of a race for one vehicle
+
+- **Date:** 2026-12-22
+- **Proposal and source:** in slice S5 the main agent checked the vehicle once, before the
+  attempts, and relied on the vehicle's constraint for the concurrent case.
+- **How it was caught:** the review that ran probes sent the same request twice in parallel
+  with one free pair, 20 times. The loser got `slot-unavailable` 19 times, although
+  `spec.md` Section 6.1 puts the vehicle first: it had passed the early check, and then its
+  candidate query found no pair, so the constraint was never reached. The lock of entry 20
+  alone would have made that 20 of 20.
+- **Fix:** the vehicle is checked inside the attempt, after taking the lock and before
+  looking for a pair. The early check is gone; it had nothing left to do.
+- **Where it lives now:** `appointment/application/BookingAttempt.java`,
+  `ConcurrentBookingIT` (AC-22).
+
+## 22. "Every failure is problem details" and "every log line has the id" were not true
+
+- **Date:** 2026-12-22
+- **Proposal and source:** the spec, the OpenAPI document and the README, all written by
+  the main agent, said that every failure is an RFC 9457 body and that every log line of a
+  request carries its id. The error handler covered only the documented 4xx.
+- **How it was caught:** the review that ran probes: an unknown path, 405, 415 and 500 got
+  Spring's default JSON (or an HTML page), 406 an empty body, and the stack trace of a 500
+  was logged by the web server after the request id had been removed. The OpenAPI examples
+  also showed an `instance` member that no response had.
+- **Fix:** the handler answers every exception, with `about:blank` where the status says it
+  all, and logs an unexpected one itself. `instance` is gone from the document.
+- **Where it lives now:** `shared/ProblemDetailsHandler.java`, `shared/OpenApiConfig.java`,
+  `docs/spec.md` Section 6.2, `ErrorResponseIT`, `BookingObservabilityIT`.
+
+## 23. Extreme and over-precise start times
+
+- **Date:** 2026-12-22
+- **Proposal and source:** in slice S2 the main agent accepted any future `startAt` that
+  Java could parse, with any precision.
+- **How it was caught:** the review that ran probes: `+294277-01-04T10:00:00Z` is beyond
+  what PostgreSQL can store and gave a 500; a start with nanoseconds came back unchanged
+  from the POST but rounded to microseconds from the GET.
+- **Fix:** a start may be at most one year ahead (BR-12, `start-too-far-ahead`), and is cut
+  to microseconds when the request is read, before the fingerprint (BR-10).
+- **Where it lives now:** `docs/spec.md` BR-10 and BR-12,
+  `appointment/domain/BookingRules.java`, `appointment/domain/BookingRequest.java`.
+
+## 24. Documents describing what was not built
+
+- **Date:** 2026-12-22
+- **Proposal and source:** the main agent wrote the design first and did not go back to it
+  where the code turned out differently, and its README told the story more neatly than it
+  happened: a `resource` module with a read service (it is an empty package), MockMvc tests
+  (they use an HTTP client), an app healthcheck in Docker Compose (there was none), names in
+  the booking response (it has ids), an OpenAPI document that came before the code (it is
+  generated from it, since S1), one commit per slice and nothing else.
+- **How it was caught:** the two independent reviews compared the documents with the code,
+  the running app and the git history. The documentation reviews of each slice had looked at
+  the change, not at older text that the change made wrong.
+- **Fix:** the texts now say what exists; the healthcheck was added.
+- **Where it lives now:** `docs/system-design.md` Sections 2, 3 and 14, `docs/erd.md`
+  Section 2.3, `docs/tasks.md`, `README.md`, `docker-compose.yml`.

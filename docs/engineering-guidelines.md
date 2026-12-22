@@ -58,7 +58,7 @@ ranks them, so reviewers check them first.
   *(tool: ArchUnit)*
 - **Features talk through public types only.** No cycles between features *(tool:
   ArchUnit)*. `appointment.infrastructure` is private to `appointment` *(tool: ArchUnit)*.
-  The flat features (`resource`, `catalog`, `customer`) keep their entities and
+  The flat features (`catalog`, `customer`, and `resource` once it has code) keep their entities and
   repositories to themselves and hand other features read models (records) through a
   query service *(reviewer)*.
 - **JPA entities stay home.** In `appointment` they live only in `infrastructure`; no
@@ -89,8 +89,8 @@ ranks them, so reviewers check them first.
   test)*
 - **One error model.** Domain exceptions extend a small base type in `shared` that
   carries the HTTP status and a stable `type` URI; the single `@RestControllerAdvice` in
-  `shared` handles that base type and, as `invalid-request`, the exceptions Spring throws for a
-  request it cannot read or validate, so `shared` never depends on a feature. Reuse an
+  `shared` handles that base type, as `invalid-request` the exceptions Spring throws for a
+  request it cannot read or validate, and as `about:blank` everything else, so `shared` never depends on a feature. Reuse an
   existing error type before adding one. *(reviewer + integration tests)*
 - **No hidden coupling.** No magic strings repeated across classes (use a constant), no
   `ThreadLocal` side channels. Two places that run the same steps and must change
@@ -143,8 +143,9 @@ ranks them, so reviewers check them first.
   not mock repositories in booking tests: a mock cannot reproduce an exclusion
   constraint or a race. Mockito is fine for pure collaborators. *(reviewer)*
 - **Concurrency is tested, not argued.** Required cases: one bay and N parallel requests
-  gives exactly one success; two bays and two qualified technicians with two parallel
-  requests gives two successes. Start threads together with a `CountDownLatch`; never
+  gives exactly one success; N bays and N qualified technicians with N parallel requests
+  gives N successes, for N = 2 and for a burst (10): two requests alone do not show how
+  parallel inserts wait for each other. Start threads together with a `CountDownLatch`; never
   `Thread.sleep`. *(tool: test suite)*
 - **Say what is correct.** From a test's name and assertions a reader can tell the
   correct behaviour, and so why a later change that breaks it is wrong. An error test
@@ -222,8 +223,9 @@ running the app.
   (`AC-n`, `BR-n`) and no links to internal documents. *(reviewer)*
 - **Every response** a client can receive is listed: the success code (`201` with a
   `Location` header for a booking, `200` for an idempotent replay) and each error
-  (`400`, `404`, `409`, `422`) with the
-  `ProblemDetail` schema. No undocumented status codes. *(reviewer + integration tests)*
+  (`400`, `404`, `406`, `409`, `415`, `422`, `500`) with the
+  `ProblemDetail` schema; `405` and an unknown path belong to no operation, so the
+  document's introduction covers them. No undocumented status codes. *(reviewer + integration tests)*
 - **Errors.** Each `ProblemDetail.type` is a stable URI of the form `/problems/<name>`
   (e.g. `/problems/slot-unavailable`). The types are defined in `docs/spec.md` →
   *Errors*; each OpenAPI error response names the types it can carry, with the meaning
@@ -234,7 +236,7 @@ running the app.
   in the schema and are enforced by the same annotation. *(reviewer)*
 - **Examples.** Each request body has one realistic example, and each error response
   has one example body. `docs/requests.http` and the README cURL commands use the same
-  examples, so a reviewer can try them as written. *(reviewer)*
+  examples, so a reviewer can try them after replacing the date. *(reviewer)*
 - **What stays out.** No table or constraint names, SQLState codes, retry counts, class
   names or other internals; describe what the client sees, not how it is produced.
   *(reviewer)*

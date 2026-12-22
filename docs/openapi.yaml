@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
-  description: Books vehicle service appointments at a dealership. A booking is confirmed
-    only when a service bay and a technician are both free for the whole service.
-    Errors use RFC 9457 problem details.
+  description: "Books vehicle service appointments at a dealership. A booking is confirmed\
+    \ only when a service bay and a technician are both free for the whole service.\
+    \ Errors use RFC 9457 problem details; besides the ones listed with each operation,\
+    \ an unknown path answers 404 and an unsupported method 405 (the `Allow` header\
+    \ lists the supported ones), both with type `about:blank`."
   title: Unified Service Scheduler API
   version: v1
 servers:
@@ -17,16 +19,16 @@ paths:
       description: "Books the service for the vehicle at the dealership, starting\
         \ at the requested time and ending after the service type's duration. The\
         \ booking is confirmed only if one service bay and one technician of that\
-        \ dealership are both free for the whole interval; the response names the\
-        \ bay and technician that were reserved."
+        \ dealership are both free for the whole interval; the response has the ids\
+        \ of the bay and technician that were reserved."
       operationId: bookAppointment
       parameters:
       - description: "Optional, chosen by the client. Sending the same request again\
           \ with the same key returns the appointment it booked (200) instead of booking\
           \ again; the same key with a different request is rejected (422). Requests\
           \ are the same when their five fields are equal: ids in any letter case,\
-          \ `startAt` as the same instant in any offset. A request that failed stored\
-          \ nothing, so its key can be used again."
+          \ `startAt` as the same instant in any offset, to the microsecond. A request\
+          \ that failed stored nothing, so its key can be used again."
         in: header
         name: Idempotency-Key
         required: false
@@ -86,7 +88,6 @@ paths:
                     title: Invalid request
                     status: 400
                     detail: The request is invalid; see errors for each field.
-                    instance: /api/v1/appointments
                     errors:
                     - field: startAt
                       message: must not be null
@@ -100,7 +101,6 @@ paths:
                     status: 400
                     detail: The appointment from 2030-01-07T17:30:00Z to 2030-01-07T18:30:00Z
                       is not inside one opening window of the dealership.
-                    instance: /api/v1/appointments
                 start-not-in-future:
                   description: start-not-in-future
                   value:
@@ -108,7 +108,14 @@ paths:
                     title: Start is not in the future
                     status: 400
                     detail: The start 2020-01-06T10:00:00Z is not later than now.
-                    instance: /api/v1/appointments
+                start-too-far-ahead:
+                  description: start-too-far-ahead
+                  value:
+                    type: /problems/start-too-far-ahead
+                    title: Start is too far ahead
+                    status: 400
+                    detail: "The start 2040-01-02T10:00:00Z is later than 2030-12-22T09:30:00Z,\
+                      \ one year from now."
                 vehicle-not-owned:
                   description: vehicle-not-owned
                   value:
@@ -117,7 +124,6 @@ paths:
                     status: 400
                     detail: Vehicle 70000000-0000-0000-0000-000000000002 does not
                       belong to customer 60000000-0000-0000-0000-000000000003.
-                    instance: /api/v1/appointments
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: |-
@@ -125,6 +131,7 @@ paths:
 
             - `/problems/invalid-request`: malformed body, missing field, id that is not a UUID, `startAt` without offset, or an `Idempotency-Key` of the wrong length. The extra member `errors` names every missing field, or the first value that could not be parsed. Fix the request.
             - `/problems/start-not-in-future`: the start is not later than now. Choose a later time.
+            - `/problems/start-too-far-ahead`: the start is more than one year from now. Choose an earlier time.
             - `/problems/outside-opening-hours`: the appointment does not fit inside one opening window of the dealership, in its local time, or the dealership is closed that day. Choose another time.
             - `/problems/vehicle-not-owned`: the vehicle belongs to another customer. Fix the customer or vehicle.
           headers:
@@ -138,7 +145,6 @@ paths:
                 title: Resource not found
                 status: 404
                 detail: No vehicle with id 9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90.
-                instance: /api/v1/appointments
                 resource: vehicle
                 id: 9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90
               schema:
@@ -147,6 +153,22 @@ paths:
             \ customer or vehicle does not exist, checked in that order. The extra\
             \ members `resource` (`dealership`, `serviceType`, `customer` or `vehicle`)\
             \ and `id` name the first one missing. Fix the id; retrying will not help."
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "406":
+          content:
+            application/problem+json:
+              example:
+                detail: "Acceptable representations: [application/json]."
+                status: 406
+                title: Not Acceptable
+                type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Type `about:blank`: The `Accept` header allows no JSON. Accept\
+            \ `application/json`; errors come as `application/problem+json` in any\
+            \ case."
           headers:
             X-Request-Id:
               $ref: "#/components/headers/X-Request-Id"
@@ -162,7 +184,6 @@ paths:
                     status: 409
                     detail: No service bay and qualified technician are both free
                       from 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z.
-                    instance: /api/v1/appointments
                 vehicle-already-booked:
                   description: vehicle-already-booked
                   value:
@@ -171,7 +192,6 @@ paths:
                     status: 409
                     detail: Vehicle 70000000-0000-0000-0000-000000000001 already has
                       an appointment overlapping 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z.
-                    instance: /api/v1/appointments
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: |-
@@ -179,6 +199,21 @@ paths:
 
             - `/problems/slot-unavailable`: no service bay of the dealership is free for the whole interval together with a free technician who holds every skill the service type requires, or concurrent bookings took the free ones first. Choose another time or dealership; retrying the same request is allowed but will usually fail again.
             - `/problems/vehicle-already-booked`: the vehicle already has an appointment overlapping the interval, at this or another dealership. Pick another time, or keep the existing appointment.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "415":
+          content:
+            application/problem+json:
+              example:
+                detail: Content-Type 'text/plain' is not supported.
+                status: 415
+                title: Unsupported Media Type
+                type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Type `about:blank`: The body is not sent as JSON. Send `Content-Type:\
+            \ application/json`."
           headers:
             X-Request-Id:
               $ref: "#/components/headers/X-Request-Id"
@@ -191,12 +226,29 @@ paths:
                 status: 422
                 detail: The Idempotency-Key was already used for a different request;
                   use a new key.
-                instance: /api/v1/appointments
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Type `/problems/idempotency-key-reused`: the `Idempotency-Key`\
             \ already booked an appointment for a different body. Use a new key for\
             \ a new request."
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "500":
+          content:
+            application/problem+json:
+              example:
+                detail: The server failed unexpectedly. Quote the X-Request-Id when
+                  reporting this.
+                status: 500
+                title: Internal Server Error
+                type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Type `about:blank`: The server failed unexpectedly; the body\
+            \ has no detail of the failure. Quote the `X-Request-Id` header when reporting\
+            \ it. The booking may or may not have been stored; if it was sent with\
+            \ an `Idempotency-Key`, send it again with the same key."
           headers:
             X-Request-Id:
               $ref: "#/components/headers/X-Request-Id"
@@ -233,7 +285,6 @@ paths:
                 title: Invalid request
                 status: 400
                 detail: The request is invalid; see errors for each field.
-                instance: /api/v1/appointments/not-a-uuid
                 errors:
                 - field: id
                   message: must be a UUID
@@ -252,7 +303,6 @@ paths:
                 title: Resource not found
                 status: 404
                 detail: No appointment with id 9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90.
-                instance: /api/v1/appointments/9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90
                 resource: appointment
                 id: 9b2f6c1e-4a51-4c33-9a1e-2f0d6b7c8e90
               schema:
@@ -260,6 +310,39 @@ paths:
           description: "Type `/problems/not-found`: no appointment has this id. The\
             \ extra members `resource` (here `appointment`) and `id` name what was\
             \ not found. Check the id; retrying will not help."
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "406":
+          content:
+            application/problem+json:
+              example:
+                detail: "Acceptable representations: [application/json]."
+                status: 406
+                title: Not Acceptable
+                type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Type `about:blank`: The `Accept` header allows no JSON. Accept\
+            \ `application/json`; errors come as `application/problem+json` in any\
+            \ case."
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "500":
+          content:
+            application/problem+json:
+              example:
+                detail: The server failed unexpectedly. Quote the X-Request-Id when
+                  reporting this.
+                status: 500
+                title: Internal Server Error
+                type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Type `about:blank`: The server failed unexpectedly; the body\
+            \ has no detail of the failure. Quote the `X-Request-Id` header when reporting\
+            \ it."
           headers:
             X-Request-Id:
               $ref: "#/components/headers/X-Request-Id"
@@ -368,8 +451,10 @@ components:
         startAt:
           type: string
           format: date-time
-          description: "Desired start, as an ISO-8601 date-time with an explicit offset\
-            \ (Z or ±hh:mm)."
+          description: "Desired start, later than now and at most one year ahead,\
+            \ as an ISO-8601 date-time with an explicit offset (Z or ±hh:mm). Digits\
+            \ finer than a microsecond are cut off. The example date may be outside\
+            \ that range: replace it."
           example: 2030-01-07T10:00:00Z
         vehicleId:
           type: string
@@ -411,10 +496,6 @@ components:
         id:
           type: string
           description: "Only with `not-found`: the id that was not found."
-        instance:
-          type: string
-          format: uri-reference
-          description: Path of the request that failed.
         resource:
           type: string
           description: "Only with `not-found`: the kind of resource missing."
@@ -429,7 +510,7 @@ components:
           type: string
           format: uri-reference
           description: "Stable error type, /problems/<name>; decide what to do from\
-            \ this."
+            \ this. `about:blank` means the HTTP status says it all."
       required:
       - status
       - title

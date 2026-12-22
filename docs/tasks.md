@@ -6,7 +6,9 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
 
 **Working rules**
 
-- One slice = one commit. The slice's commit also ticks its own checklist below.
+- One slice = one commit. The slice's commit also ticks its own checklist below. After
+  the set-up commits before S0, two commits are outside the slices: the PMD gate, added between S2 and S3, and the fixes
+  from the final review ([below](#after-the-slices-final-review-fixes)).
 - Slices run strictly in order; no parallel work. A slice starts only when the previous
   one is committed with `./gradlew check` green.
 - Every slice's Done checklist includes these common items:
@@ -212,4 +214,23 @@ achieve is defined in [`spec.md`](spec.md) (C-n, BR-n, AC-n); the design is in
         AI Collaboration Narrative (pointing to `ai-log.md` and `system-design.md`
         Section 14).
   - [x] Clean run from a fresh clone: `docker compose down -v && docker compose up`.
+  - [x] Common items.
+
+## After the slices: final review fixes
+
+- **Goal.** Fix what two independent reviews of the finished system found.
+- **ACs covered.** AC-21 to AC-25; NFR-2 measured again.
+- **Depends on.** S8.
+- **Done.**
+  - [x] One attempt per dealership at a time (advisory lock); every free pair is used by a
+        burst: `parallelRequestsUseEveryFreePair`,
+        `parallelRequestsUseEveryQualifiedTechnician`.
+  - [x] Vehicle checked under that lock, before availability:
+        `parallelRequestsForSameVehicleAndOnlyPairReportTheVehicle`. This replaces the
+        pre-check of S5 and the test `replaysInsteadOfVehicleConflictForSameKey` of S6.
+  - [x] 404, 405, 406, 415 and 500 as problem details; the stack trace of a 500 logged
+        with the request id and trace id.
+  - [x] Booking horizon of one year (BR-12); `startAt` cut to microseconds (BR-10).
+  - [x] Latency measured again with the lock; README updated.
+  - [x] Documents corrected where they did not match the code.
   - [x] Common items.

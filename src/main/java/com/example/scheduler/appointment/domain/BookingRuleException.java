@@ -9,6 +9,8 @@ public final class BookingRuleException extends ProblemException {
 
   private static final ProblemType START_NOT_IN_FUTURE =
       new ProblemType("start-not-in-future", 400, "Start is not in the future");
+  private static final ProblemType START_TOO_FAR_AHEAD =
+      new ProblemType("start-too-far-ahead", 400, "Start is too far ahead");
   private static final ProblemType OUTSIDE_OPENING_HOURS =
       new ProblemType("outside-opening-hours", 400, "Outside opening hours");
   private static final ProblemType VEHICLE_NOT_OWNED =
@@ -22,6 +24,13 @@ public final class BookingRuleException extends ProblemException {
   public static BookingRuleException startNotInFuture(Instant start) {
     return new BookingRuleException(
         START_NOT_IN_FUTURE, "The start " + start + " is not later than now.");
+  }
+
+  /** BR-12. */
+  public static BookingRuleException startTooFarAhead(Instant start, Instant latestStart) {
+    return new BookingRuleException(
+        START_TOO_FAR_AHEAD,
+        "The start " + start + " is later than " + latestStart + ", one year from now.");
   }
 
   /** BR-3. */

@@ -24,7 +24,7 @@ public interface AppointmentStore {
 
   /**
    * Whether the vehicle has an active appointment overlapping the slot. A snapshot only: a
-   * concurrent booking can still win, which {@link #insert} then reports.
+   * concurrent booking at another dealership can still win, which {@link #insert} then reports.
    */
   boolean vehicleIsBooked(VehicleId vehicleId, TimeSlot slot);
 }

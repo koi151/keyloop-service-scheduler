@@ -117,7 +117,7 @@ public class BookAppointmentService {
         });
   }
 
-  /** Checks existence, the booking rules and the vehicle, then reserves a bay and technician. */
+  /** Checks existence and the booking rules, then reserves a bay and technician. */
   private Appointment bookNew(
       BookingRequest request, Optional<IdempotencyKey> key, BookingProgress progress) {
     DealershipHours dealership = findDealership(request.dealershipId());
@@ -132,16 +132,7 @@ public class BookAppointmentService {
             vehicleOwner,
             clock.instant());
     PlannedBooking toStore = key.map(booking::withKey).orElse(booking);
-    checkVehicleIsFree(toStore);
     return reserveWithinAttempts(toStore, progress);
-  }
-
-  /** BR-7, before any attempt. */
-  private void checkVehicleIsFree(PlannedBooking booking) {
-    VehicleId vehicleId = booking.request().vehicleId();
-    if (appointments.vehicleIsBooked(vehicleId, booking.slot())) {
-      throw VehicleAlreadyBookedException.overlapping(vehicleId, booking.slot());
-    }
   }
 
   /**

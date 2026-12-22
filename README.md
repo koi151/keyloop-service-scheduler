@@ -48,7 +48,7 @@ the seeded booking (the first request shows it). On a fresh database the calls a
 | # | Request | Status |
 |---|---|---|
 | 1 | Read the seeded appointment | 200 |
-| 2 | Book at 09:00: BAY-1 and T-01 are taken, so BAY-2 with T-02 | 201 + `Location` |
+| 2 | Book at 09:00: BAY-1 and T-01 are taken, so the answer has the ids of BAY-2 and T-02 (both end in `0002`) | 201 + `Location` |
 | 3 | Book at 09:30: both bays busy | 409 `slot-unavailable` |
 | 4 | The Golf at 10:00, inside its own booking | 409 `vehicle-already-booked` |
 | 5 | The Golf at 10:30, the second its booking ends (`[start, end)`) | 201 |
@@ -95,36 +95,44 @@ and a trace id; see [`system-design.md` Section 8](docs/system-design.md#8-obser
 ## Latency (NFR-2)
 
 Target (assumption A14): p95 of `POST /api/v1/appointments` under 300 ms at 20
-concurrent clients, one instance, local database, no contention.
+concurrent clients, one instance, local database, all booking different slots of one
+dealership.
 
 **How it was measured.** [`tools/LatencyRun.java`](tools/LatencyRun.java) (JDK 21 or later, not part
-of the build), against `docker compose up --build` after `docker compose down -v`. 20 client
+of the build), against `docker compose up --build` on an empty database. 20 client
 threads share one `java.net.http.HttpClient`; after 200 warm-up requests they send 2,000
 bookings and time each one on the client, from send to full response. Every request books
 its own weekday hour, so no two requests compete for a bay, technician or vehicle; the
-Prometheus counters afterwards showed one attempt per booking and no conflicts. Bookings
-stay in the database, so each run starts further ahead (the last argument, `weeksAhead`);
-the script times only 201 answers and reports no latency if any answer was not 201:
+Prometheus counters afterwards showed one attempt per booking and no conflicts. The
+bookings fill most of the year that can be booked ahead, so each run needs an empty
+database; the script times only 201 answers and reports no latency if any answer was not
+201:
 
 ```bash
-java tools/LatencyRun.java http://localhost:8080 20 2000 200 4     # run 1; then 60, then 120
+docker compose down -v && docker compose up --build -d --wait
+java tools/LatencyRun.java
 ```
 
 **Set-up.** One laptop: Intel Core Ultra 7 255H, 32 GB RAM, Windows 11, Docker Desktop 29
 (16 CPUs, 16 GB for containers). The app and PostgreSQL ran in Docker Compose, the load
 generator on the host, all on the same machine.
 
-**Result** (2026-12-22, one database, three runs of 2,000 requests, every answer 201):
+**Result** (2026-12-22, three runs of 2,000 requests, every answer 201):
 
 | Run | p50 | p90 | p95 | p99 | max | Throughput |
 |---|---|---|---|---|---|---|
-| 1 (`weeksAhead` 4) | 30.4 ms | 46.3 ms | 52.9 ms | 66.2 ms | 92.8 ms | 621 req/s |
-| 2 (`weeksAhead` 60) | 27.4 ms | 42.1 ms | 48.5 ms | 57.7 ms | 79.3 ms | 677 req/s |
-| 3 (`weeksAhead` 120) | 28.4 ms | 41.2 ms | 46.1 ms | 59.2 ms | 79.1 ms | 663 req/s |
+| 1 | 89.6 ms | 129.7 ms | 147.3 ms | 195.8 ms | 305.9 ms | 211 req/s |
+| 2 | 86.5 ms | 130.2 ms | 152.3 ms | 209.4 ms | 312.6 ms | 213 req/s |
+| 3 | 91.1 ms | 140.2 ms | 164.0 ms | 224.9 ms | 420.8 ms | 202 req/s |
 
-p95 stayed near 50 ms, well under the 300 ms target, on this machine. The numbers include
-the client and the containers sharing one laptop, and they say nothing about contended
-slots, where a request can take up to three attempts.
+p95 is about 150 ms, within the 300 ms target, on this machine. Before bookings of one
+dealership took turns on a lock, the same test gave a p95 of about 50 ms and 620 to
+680 requests per second. That is the price of the lock: all 20 clients book at the same
+dealership, so most of their time is spent waiting for each other. In return, a burst for
+one slot gets every free bay and technician booked
+([`system-design.md` Section 6.3](docs/system-design.md#63-one-transaction-per-attempt-one-attempt-per-dealership-at-a-time)).
+Different dealerships do not share a lock. The numbers include the client and the
+containers sharing one laptop.
 
 ## AI Collaboration Narrative
 
@@ -141,12 +149,14 @@ where AI output was wrong or changed.
 
 - *Spec first.* The design documents came before any code: [`spec.md`](docs/spec.md)
   with numbered rules and acceptance criteria, [`system-design.md`](docs/system-design.md),
-  [`erd.md`](docs/erd.md), [`openapi.yaml`](docs/openapi.yaml) and the engineering
-  guidelines. [`AGENTS.md`](AGENTS.md) tells any agent to stop and ask when the spec is
+  [`erd.md`](docs/erd.md) and [`tasks.md`](docs/tasks.md), then the engineering guidelines.
+  [`openapi.yaml`](docs/openapi.yaml) is generated from the code, since slice S1, and a test
+  keeps the two equal. [`AGENTS.md`](AGENTS.md) tells any agent to stop and ask when the spec is
   unclear and to update the spec before the code.
 - *Small slices.* [`tasks.md`](docs/tasks.md) cut the work into nine slices (S0–S8),
-  one commit each, each with a checklist tied to acceptance criteria. I reviewed and
-  approved every commit before it was made.
+  one commit each, each with a checklist tied to acceptance criteria. Besides the
+  set-up commits before S0, two are outside the slices: the PMD gate, and the fixes after the final review. I approved every
+  commit before it was made.
 - *Test first.* For each slice the agent wrote a compiling stub, then tests from the
   acceptance criteria, ran them red, then implemented until green.
 - *Gates the agent cannot talk its way past.* A Claude Code `Stop` hook runs
@@ -159,10 +169,24 @@ where AI output was wrong or changed.
 - *Fresh-context review.* After each slice three Claude review subagents (code, tests,
   docs) checked the change by [`docs/review.md`](docs/review.md) without the main agent's
   reasoning, so their read was not anchored on it. Each finding was fixed or answered
-  with a reason.
+  with a reason. After the last slice, two more independent reviews looked at the whole
+  system; the second ran its own probes against it instead of only reading.
 
 **Where the AI was wrong, and how it was caught** (details in
 [`ai-log.md`](docs/ai-log.md)):
+
+- The most serious mistake survived all nine slices (entry 20). Nothing was ever double
+  booked, but when 10 requests for one slot arrived together and 10 pairs were free, only
+  1 to 4 were booked, and answers took up to 28 seconds, because the inserts deadlocked in
+  the database. The design knew such deadlocks as an occasional lost race, not that every
+  burst would cause them and that each costs a second, and the AI's own concurrency tests could not
+  show it: they used two requests, or a single pair. The slice reviews missed it as well.
+  The first final review read the code and suggested more retries, which would not have
+  helped. Only the review that ran larger bursts found the cause. A lock per dealership
+  fixed it: 10 of 10 booked in 0.2 seconds.
+- Both final reviews found that this README and the documents promised more than the code did:
+  error bodies, request ids on stack traces, a module that is an empty package (entries 22
+  and 24).
 
 - The first booking design answered 409 on the first database conflict, although another
   bay or technician could still be free; the outside reference model caught it (entry 1).
@@ -187,4 +211,6 @@ where AI output was wrong or changed.
 and documents, and it kept assumptions explicit. Its mistakes were plausible rather than
 random: they compiled, read well and often passed the tests it had written itself. What
 caught them was structure, not trust: a spec to check against, tests on real PostgreSQL,
-build gates, and reviewers with a fresh context.
+build gates, and reviewers with a fresh context. The limit of that structure is entry 20:
+green tests written by the author of the design share its blind spots, so someone has to
+try the running system in ways the design did not think of.

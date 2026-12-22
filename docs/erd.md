@@ -166,7 +166,11 @@ Section 5.
 | `appointment` | `appointment` |
 | `shared` | Owns no table (shared types only, e.g. error handling, `Clock`). |
 
-**Figure 2.** Module dependency direction, derived from the foreign keys.
+`resource` is schema only: its package is an empty placeholder. The demo seed fills its
+tables, and only the candidate query of `appointment` (Appendix A.1) reads them.
+
+**Figure 2.** Dependency direction between the modules' tables, derived from the foreign
+keys.
 
 ```mermaid
 flowchart LR
@@ -180,7 +184,8 @@ flowchart LR
 agreement put `Skill` in the `resource` module. Then
 `catalog.service_type_required_skill` would point to `resource.skill`, while
 `resource.service_bay`/`technician` point to `catalog.dealership`: the two modules would
-depend on each other, and the ArchUnit "no cycles between modules" rule would fail. This
+depend on each other, and the ArchUnit "no cycles between modules" rule would fail as
+soon as both have code. This
 document puts `skill` in `catalog` (a skill is a reference definition, like a
 ServiceType); `resource.technician_skill` only references it. The result is the acyclic
 graph of Figure 2.
@@ -288,7 +293,7 @@ unique) but required so that `appointment` can use a composite foreign key guara
 | `id` | `uuid` | no | PK | Technician identifier. |
 | `dealership_id` | `uuid` | no | FK → `dealership.id` | Dealership where they work (A1). |
 | `code` | `text` | no | UK with `dealership_id` | Employee code within the dealership. Stable ordering key (`system-design.md` Section 6.2). |
-| `full_name` | `text` | no | | Full name, returned in the booking response. |
+| `full_name` | `text` | no | | Full name. The booking response has only the technician's id. |
 
 Also has `UNIQUE (id, dealership_id)`, for the same reason as `service_bay`.
 
@@ -463,9 +468,11 @@ can compare `uuid` with `=`.
 
 **Why in the database.** Two parallel requests can both read "bay 1 is free" before
 either writes. An exclusion constraint is checked at write time inside PostgreSQL: the
-second insert waits for the first and then fails with `23P01`, whatever the application
-does and however many instances run. Why not row locks or savepoints:
-`system-design.md` Section 6.4.
+second insert waits for the first and then fails with `23P01` (or, when both wait for each
+other, one fails with `40P01`), whatever the application does and however many instances
+run. The constraints are the guard, not the way parallel
+requests are sorted out: that is the job of a lock per dealership
+(`system-design.md` Sections 6.3 and 6.4).
 
 **What each violation means.** The constraints have explicit names, which appear in the
 PostgreSQL error, so the application can tell them apart.
@@ -478,10 +485,11 @@ PostgreSQL error, so the application can tell them apart.
 | `appointment_no_technician_overlap` (23P01) | Another request took this technician. | Same as above. |
 | `appointment_no_vehicle_overlap` (23P01) | This vehicle already has an active appointment overlapping the slot; another pair cannot fix it. | `VehicleAlreadyBookedException`; no retry; HTTP 409 `vehicle-already-booked`. |
 | `appointment_idempotency_key_uq` (23505) | A concurrent request with the same `Idempotency-Key` committed first. | `IdempotencyKeyConflictException`; look up the winner by key (`system-design.md` Section 6.5). |
-| Deadlock (40P01) or serialization failure (40001); no constraint | Two concurrent inserts waited on each other across the bay and technician constraints; PostgreSQL aborted this one. | Same as a bay conflict: `SlotTakenException`, next pair, counts toward the 3 attempts. |
+| Deadlock (40P01) or serialization failure (40001); no constraint | Two concurrent inserts waited on each other in the constraint checks; PostgreSQL aborted this one. Only for writers that do not share the dealership lock. | Same as a bay conflict: `SlotTakenException`, next pair, counts toward the 3 attempts. |
 
-The application also checks the vehicle before any attempt (common case); the
-constraint covers the concurrent case.
+The application also checks the vehicle inside the attempt, under the dealership lock;
+the constraint covers what that lock does not, such as the same vehicle at two
+dealerships at once.
 
 ### 5.4 Rules the database does **not** enforce
 
@@ -492,7 +500,7 @@ constraint covers the concurrent case.
 | Technician holds the required skills (A4) | Needs a comparison of two sets of rows; CHECK/FK cannot do it, only a trigger (not used, D5). | The candidate query (Appendix A.1). |
 | Inside opening hours (A6) | Needs a time-zone conversion and a lookup in another table. | `appointment` service, before searching candidates. |
 | `end_at = start_at + duration_minutes` | Needs a lookup in `service_type`. | Computed once, in `appointment.domain`; the candidate query and the `INSERT` receive start and end as parameters. |
-| Start in the future (`spec.md` BR-2) | `now()` is not stable over time, so it cannot be used in a CHECK. | `appointment` service, using an injected `Clock` so it is testable. |
+| Start in the future and at most a year ahead (`spec.md` BR-2, BR-12) | `now()` is not stable over time, so it cannot be used in a CHECK. | `appointment` service, using an injected `Clock` so it is testable. |
 | Valid IANA time zone | The list depends on tzdata. | When a dealership is created or seeded. |
 | Same idempotency key ⇒ same request | Needs the incoming request body, which the database never sees. | `appointment` service compares `request_fingerprint` (`system-design.md` Section 6.5). |
 
@@ -883,6 +891,10 @@ Each attempt is its own transaction (`system-design.md` Section 6.3). At the SQL
 ```sql
 -- Attempt n: its own transaction, READ COMMITTED (the default)
 BEGIN;
+-- wait for other attempts at this dealership; released by COMMIT or ROLLBACK.
+-- A statement of its own, so that the queries below see what those attempts committed.
+SELECT pg_advisory_xact_lock(hashtextextended(:dealership_id, 0));
+-- stop with 409 vehicle-already-booked if the vehicle has an overlapping appointment
 -- run A.1 and take the first row as (:service_bay_id, :technician_id)
 INSERT INTO appointment (dealership_id, customer_id, vehicle_id, service_type_id,
                          service_bay_id, technician_id, start_at, end_at,
@@ -904,7 +916,7 @@ In the application (sketch; idempotency handling of `system-design.md` Section 6
 for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
         // BookingAttempt is a separate bean, so its @Transactional proxy applies.
-        // Inside: candidate query, saveAndFlush, violation -> thrown domain exception.
+        // Inside: dealership lock, vehicle check, candidate query, saveAndFlush, violation -> thrown domain exception.
         return bookingAttempt.tryBook(command);
     } catch (SlotTakenException e) {
         log.info("booking.slot_taken reason={} attempt={}", e.reason(), attempt);

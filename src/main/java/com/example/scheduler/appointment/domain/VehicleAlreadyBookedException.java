@@ -17,7 +17,7 @@ public final class VehicleAlreadyBookedException extends ProblemException {
     super(VEHICLE_ALREADY_BOOKED, detail, cause);
   }
 
-  /** The pre-check found an overlapping appointment of the vehicle. */
+  /** The check before the insert found an overlapping appointment of the vehicle. */
   public static VehicleAlreadyBookedException overlapping(VehicleId vehicleId, TimeSlot slot) {
     return new VehicleAlreadyBookedException(detail(vehicleId, slot));
   }

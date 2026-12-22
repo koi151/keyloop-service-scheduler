@@ -52,7 +52,7 @@ Candidates for later are listed in
 | C2 | A booking is confirmed only if one service bay and one qualified technician of that dealership are both free for the whole interval `[start, end)`, where `end = start + service duration`. |
 | C3 | A confirmed booking is stored as one appointment linking customer, vehicle, service type, dealership, technician and service bay, and can be read back. |
 | C4 | A client can retry a booking safely: with the same `Idempotency-Key` and body it gets the original appointment instead of a second one. |
-| C5 | Every failure returns a clear, stable error (RFC 9457 problem details) whose type tells the client what to do next. |
+| C5 | Every failure returns a clear, stable error (RFC 9457 problem details). When the request itself was understood, its type tells the client what to do next. |
 
 **Traceability.**
 
@@ -76,9 +76,10 @@ Candidates for later are listed in
 | BR-6 | The vehicle must belong to the customer in the request. |
 | BR-7 | A vehicle never has two overlapping active appointments. |
 | BR-8 | Among free pairs, the system picks the one with the lowest bay code, then the lowest technician code. |
-| BR-9 | If the chosen pair is taken by a concurrent request, the system tries the next free pair; at most 3 attempts per request, then the slot is reported unavailable. |
-| BR-10 | Request instants must carry an explicit offset (`Z` or `±hh:mm`); a local time without offset is invalid. Instants are stored in UTC and returned in UTC with `Z`. |
+| BR-9 | If the chosen pair is taken by a concurrent request, the system tries the next free pair; at most 3 attempts per request, then the slot is reported unavailable. Requests for the same dealership that arrive together must not make each other fail: as long as a free pair is left for a request, it is booked. |
+| BR-10 | Request instants must carry an explicit offset (`Z` or `±hh:mm`); a local time without offset is invalid. Instants are stored in UTC and returned in UTC with `Z`. They have microsecond precision: finer digits in a request are cut off before anything else looks at the instant, so every response shows the same value. |
 | BR-11 | `Idempotency-Key`, when present, is 1–255 characters. Outcomes are in the table below. Two bodies are "the same" when their five fields are equal after normalisation: ids compared case-insensitively, `startAt` compared as an instant (so `10:00+01:00` equals `09:00Z`). Only successful bookings are remembered. |
+| BR-12 | `start` must be at most one calendar year (in UTC) later than the current time of the server. |
 
 **BR-11 outcomes.**
 
@@ -119,6 +120,11 @@ Saturday morning), and times below are local to it.
 | AC-18 | — | two identical requests with the same key are sent in parallel | one appointment is stored; one response is 201, the other 200, both with the same id; no 409 and no 5xx | C4; BR-11 |
 | AC-19 | An appointment exists | the client reads `GET /api/v1/appointments/{id}`; or an unknown id | 200 with the appointment; or 404 `not-found` | C3, C5 |
 | AC-20 | A request with key K failed with 409 (nothing stored) | a request for another start time is sent with key K | it is processed as a new booking (201), not rejected as a reused key | C4; BR-11 |
+| AC-21 | 10 free bays and 10 free technicians, or 10 free bays and 5 qualified among 10 technicians | as many parallel requests as there are free qualified technicians, for different vehicles, ask for the same slot | all get 201 without waiting for seconds, each with its own bay and its own qualified technician | C2; BR-4, BR-5, BR-9 |
+| AC-22 | One free pair | two parallel requests without a key book the same vehicle for the same slot | one 201; the other 409 `vehicle-already-booked`, not `slot-unavailable` | C5; BR-7, Section 6.1 |
+| AC-23 | — | the client books a start later than one year from now, however far away | 400 `start-too-far-ahead`; a start exactly one year from now is accepted | C5; BR-12 |
+| AC-24 | — | the client books with nanoseconds in `startAt`, then reads the appointment, then repeats the request with the same key and the same start cut to microseconds | all three answers show the same `startAt`; the repeat is a replay (200) | C3, C4; BR-10, BR-11 |
+| AC-25 | — | the client uses an unknown path, an unsupported method or media type, or accepts no JSON; or the server fails unexpectedly | 404, 405, 415, 406 or 500 as problem details (Section 6.2); the log line with the stack trace of a 500 carries the request id and the trace id, and the body shows no internal detail | C5; NFR-3 |
 
 ## 6 Errors
 
@@ -133,8 +139,8 @@ order:
    `idempotency-key-reused`.
 3. **Existence**, checked in this order: dealership, service type, customer, vehicle → 404
    `not-found` naming the first one missing.
-4. **Booking rules**, checked in this order: start in the future (BR-2), inside one
-   opening window (BR-3), vehicle owned by the customer (BR-6) → 400 with the matching
+4. **Booking rules**, checked in this order: start in the future (BR-2), at most
+   one year ahead (BR-12), inside one opening window (BR-3), vehicle owned by the customer (BR-6) → 400 with the matching
    type.
 5. **Vehicle already booked** in the interval (BR-7) → 409 `vehicle-already-booked`.
 6. **Availability** (BR-4, BR-5, BR-8, BR-9) → 201, or 409 `slot-unavailable`.
@@ -150,15 +156,20 @@ and details may change.
 | `/problems/invalid-request` | 400 | Malformed JSON, missing field, invalid UUID, timestamp without offset, invalid `Idempotency-Key`. Extra member `errors`: list of `{field, message}`, where `field` is the property, path parameter or header name, or `body` when the body is not a JSON object. Every missing field is listed; when a value cannot be parsed (an id that is not a UUID, `startAt` without offset), parsing may stop there, so `errors` may name only that field. | Fix the request; do not retry it unchanged. |
 | `/problems/outside-opening-hours` | 400 | The interval is not inside one opening window (BR-3), including closed days. | Choose another time. |
 | `/problems/start-not-in-future` | 400 | The start is not later than now (BR-2). | Choose a later time. |
+| `/problems/start-too-far-ahead` | 400 | The start is more than one year from now (BR-12). | Choose an earlier time. |
 | `/problems/vehicle-not-owned` | 400 | The vehicle does not belong to the customer (BR-6). | Fix the customer or vehicle. |
 | `/problems/not-found` | 404 | A referenced customer, vehicle, service type or dealership, or the requested appointment, does not exist. Extra members `resource`, `id`. | Fix the id. |
 | `/problems/slot-unavailable` | 409 | No free (bay, qualified technician) pair for the interval, or 3 attempts lost to concurrent bookings (BR-4, BR-5, BR-9). | Choose another time or dealership. Retrying the same request is allowed but will usually fail again. |
 | `/problems/vehicle-already-booked` | 409 | The vehicle already has an overlapping active appointment (BR-7). | Pick another time, or keep the existing appointment. |
 | `/problems/idempotency-key-reused` | 422 | The key was already used with a different body (BR-11). | Use a new key for a new request. |
+| `about:blank` | 404, 405, 406, 415, 500 | The HTTP status says it all: no such path, method not supported (`Allow` lists the supported ones), no acceptable representation, unsupported request media type (`Accept` lists the supported ones), or an unexpected failure. | 4xx: fix the call. 500: a booking may be sent again safely with its `Idempotency-Key`; quote the `X-Request-Id` when reporting it. |
 
-Four 400 types rather than one: each asks the client for a different action (fix a
-programming error, pick another time, fix the vehicle); a single type would force
-clients to parse the message. Unexpected failures return 500 with no internal details.
+Five 400 types rather than one: each asks the client for a different action (fix a
+programming error, pick a later, an earlier or another time, fix the vehicle); a single
+type would force clients to parse the message. `about:blank` is what RFC 9457 defines for
+a problem that means no more than its status code. The body of a 500 has no internal
+details. Requests that are not valid HTTP (for example headers over the size limit) are
+refused by the web server before the application and have no problem body.
 
 ## 7 API summary
 
@@ -176,8 +187,8 @@ contract test.
 
 | ID | Requirement |
 |---|---|
-| NFR-1 | **No double booking under concurrency.** No two active appointments may overlap on the same bay, technician or vehicle, whatever the number of parallel requests or application instances. Guaranteed by database exclusion constraints, verified by concurrency tests on real PostgreSQL (AC-5, AC-6, AC-18). |
-| NFR-2 | **Latency.** Assumption A14, measured by the timed run of slice S8 and reported in the README: p95 of `POST /api/v1/appointments` under 300 ms at 20 concurrent clients on one instance with a local database, without contention. A request under contention makes at most 3 attempts. |
+| NFR-1 | **No double booking under concurrency.** No two active appointments may overlap on the same bay, technician or vehicle, whatever the number of parallel requests or application instances. Guaranteed by database exclusion constraints, verified by concurrency tests on real PostgreSQL (AC-5, AC-6, AC-18, AC-21, AC-22). |
+| NFR-2 | **Latency.** Assumption A14, measured by a timed run and reported in the README: p95 of `POST /api/v1/appointments` under 300 ms at 20 concurrent clients on one instance with a local database, all booking different slots of one dealership. |
 | NFR-3 | **Observability.** Every response carries an `X-Request-Id`; logs are structured JSON with that id; metrics count bookings by outcome and attempts per booking and measure latency; health is exposed at `/actuator/health`. Details in `system-design.md` Section 8. |
 | NFR-4 | **Data integrity.** Bays and technicians of an appointment belong to its dealership, and the vehicle to its customer, enforced by the database. |
 | NFR-5 | **Reproducibility.** `./gradlew check` builds and runs all tests (including PostgreSQL via Testcontainers); `docker compose up` runs the app with demo data. |

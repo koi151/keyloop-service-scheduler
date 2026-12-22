@@ -103,8 +103,8 @@ class BookingObservabilityIT {
                       "slot_unavailable", 1.0,
                       "not_found", 1.0,
                       "invalid", 2.0));
-          // Only the 201 and the slot-unavailable request reached an attempt, one each.
-          assertThat(attempts.count() - attemptsBefore).isEqualTo(2);
+          // The 201 and the two 409s reached an attempt, one each.
+          assertThat(attempts.count() - attemptsBefore).isEqualTo(3);
         });
   }
 
@@ -156,6 +156,63 @@ class BookingObservabilityIT {
                         .contains("problem=start-not-in-future")));
   }
 
+  @Test
+  @DisplayName(
+      "AC-25: an unexpected failure gives a 500 problem without internal detail; the log line with"
+          + " its stack trace carries the request id and trace id, the summary line says 500, and"
+          + " no booking outcome is counted")
+  void reportsUnexpectedFailureWithoutLeakingIt(CapturedOutput output) {
+    String requestId = "req-" + UUID.randomUUID();
+    Map<String, Double> before = outcomeCounts();
+
+    HttpResponse<String> response = bookWhileInsertsFail(requestId);
+
+    assertThat(response.statusCode()).isEqualTo(500);
+    assertThat(response.headers().firstValue("Content-Type")).contains("application/problem+json");
+    assertThat(response.headers().firstValue("X-Request-Id")).contains(requestId);
+    assertThat(JsonPath.parse(response.body()).read("$.type", String.class))
+        .isEqualTo("about:blank");
+    assertThat(response.body()).doesNotContain("broken by test", "Exception", "insert");
+    await()
+        .atMost(WAIT)
+        .untilAsserted(() -> {
+          assertThat(logLines(output, requestId, "request.failed"))
+              .singleElement()
+              .satisfies(line -> {
+                assertThat(line.read("$.traceId", String.class)).matches("[0-9a-f]{32}");
+                assertThat(line.read("$.error.stack_trace", String.class))
+                    .contains("broken by test", "at com.example.scheduler");
+              });
+          assertThat(summaryLines(output, requestId))
+              .singleElement()
+              .satisfies(summary ->
+                  assertThat(summary.read("$.message", String.class))
+                      .startsWith("booking.finished outcome=error status=500 "));
+        });
+    assertThat(delta(before, outcomeCounts())).isEmpty();
+  }
+
+  /** Books the fixture's vehicle while a trigger makes its insert fail for no known reason. */
+  private HttpResponse<String> bookWhileInsertsFail(String requestId) {
+    jdbc.execute(
+        """
+        CREATE FUNCTION test_fail_insert() RETURNS trigger AS $$
+        BEGIN
+          RAISE EXCEPTION 'broken by test';
+        END $$ LANGUAGE plpgsql
+        """);
+    jdbc.execute(
+        "CREATE TRIGGER test_fail_insert BEFORE INSERT ON appointment FOR EACH ROW"
+            + " WHEN (NEW.vehicle_id = '%s') EXECUTE FUNCTION test_fail_insert()"
+                .formatted(fixture.vehicleId));
+    try {
+      return api.postJson(PATH, fixture.bookingJson(TEN), Map.of("X-Request-Id", requestId));
+    } finally {
+      jdbc.execute("DROP TRIGGER test_fail_insert ON appointment");
+      jdbc.execute("DROP FUNCTION test_fail_insert()");
+    }
+  }
+
   private static void expectStatus(int status, Supplier<HttpResponse<String>> request) {
     assertThat(request.get().statusCode()).isEqualTo(status);
   }
@@ -176,10 +233,16 @@ class BookingObservabilityIT {
 
   /** The JSON log lines of the booking summary event written for this request id. */
   private static List<DocumentContext> summaryLines(CapturedOutput output, String requestId) {
+    return logLines(output, requestId, "booking.finished");
+  }
+
+  /** The JSON log lines of an event written for this request id. */
+  private static List<DocumentContext> logLines(
+      CapturedOutput output, String requestId, String event) {
     return output
         .getOut()
         .lines()
-        .filter(line -> line.startsWith("{") && line.contains("booking.finished"))
+        .filter(line -> line.startsWith("{") && line.contains(event))
         .map(JsonPath::parse)
         .filter(line -> requestId.equals(line.read("$.requestId", String.class)))
         .toList();
