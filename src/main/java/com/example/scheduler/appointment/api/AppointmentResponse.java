@@ -29,7 +29,7 @@ public record AppointmentResponse(
     @Schema(
             requiredMode = REQUIRED,
             description = "Start, in UTC.",
-            example = "2030-01-07T10:00:00Z")
+            example = "2027-06-07T10:00:00Z")
         Instant startAt,
     @Schema(
             requiredMode = REQUIRED,
@@ -37,7 +37,7 @@ public record AppointmentResponse(
                 "End, in UTC: start plus the service duration. The appointment occupies its bay"
                     + " and technician up to, but not including, this instant, so another"
                     + " appointment may start exactly then.",
-            example = "2030-01-07T11:00:00Z")
+            example = "2027-06-07T11:00:00Z")
         Instant endAt,
     @Schema(requiredMode = REQUIRED, description = "CONFIRMED for every new appointment.")
         AppointmentStatus status) {

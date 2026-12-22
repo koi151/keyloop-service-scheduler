@@ -397,7 +397,7 @@ retry of a successful request would be rejected as `vehicle-already-booked`.
 | springdoc-openapi | Code-first OpenAPI and Swagger UI; the committed `docs/openapi.yaml` is compared with the generated document in a test, so docs cannot drift. |
 | Micrometer, Actuator, OpenTelemetry bridge | Standard metrics and tracing for Spring Boot, exportable to Prometheus and any OTLP backend. |
 | Docker Compose | One command starts PostgreSQL and the app, both with a healthcheck, for the demo. |
-| GitHub Actions | Runs `./gradlew check` (format, static analysis, unit, integration, architecture and contract tests) on every push. |
+| GitHub Actions | Runs `./gradlew check` (format, static analysis, unit, integration, architecture and contract tests) on every push to `main` and on every pull request. |
 
 Major versions are chosen here; exact versions of every library are pinned in the build
 and verified to work together in slice S0. At bootstrap (2026-12-20) these were Gradle
@@ -416,11 +416,13 @@ debugger.
 
 **Logs.** JSON lines on stdout (Spring Boot's ECS format). A filter reads `X-Request-Id`
 (or generates a UUID unless it is 1 to 128 visible ASCII characters without spaces),
-puts it in the logging context (MDC) and echoes it in the response. Every booking logs one
-summary line at the end, event `booking.finished`: outcome, attempts used, chosen bay and
+puts it in the logging context (MDC) and echoes it in the response. A booking request
+logs one summary line at the end, event `booking.finished`: outcome, attempts used, chosen bay and
 technician or the problem type, duration. It is written by an interceptor around the
 booking endpoint, so a request rejected before the controller (malformed body) gets one
-too. Each lost race logs the constraint name (`booking.slot_taken`). An unexpected
+too. The exception is a `POST` whose `Accept` header rules out JSON: Spring refuses it with
+406 before it picks the endpoint, so the interceptor never runs and there is no summary
+line. Each lost race logs the constraint name (`booking.slot_taken`). An unexpected
 failure logs its stack trace once, event `request.failed`, from the error handler: there
 the request and trace id are still in the logging context, which they no longer are when
 the web server reports it. No personal data (names, emails) in logs; ids only.
@@ -429,7 +431,7 @@ the web server reports it. No personal data (names, emails) in logs; ids only.
 
 | Metric | Type | Tags | Answers |
 |---|---|---|---|
-| `booking.requests` | counter | `outcome` = created, replayed, slot_unavailable, vehicle_already_booked, invalid, not_found, idempotency_key_reused | How many bookings succeed or fail, and why. A 4xx the booking service never saw (malformed body, unsupported media type) counts as `invalid`; a 5xx has no outcome, and `http.server.requests` counts it. |
+| `booking.requests` | counter | `outcome` = created, replayed, slot_unavailable, vehicle_already_booked, invalid, not_found, idempotency_key_reused | How many bookings succeed or fail, and why. A 4xx the booking service never saw (malformed body, unsupported media type) counts as `invalid`, except a 406, which is not counted here because it never reaches the endpoint; a 5xx has no outcome, and `http.server.requests` counts it. |
 | `booking.attempts` | distribution summary | — | How often requests need a retry. The dealership lock makes that rare (6.3), so a mean above 1 points to the cases of limitation 4 (Section 12). Recorded only for requests that made at least one attempt. |
 | `booking.conflicts` | counter | `constraint` (constraint name, or `deadlock`) | Which resource type was lost. One count per lost race (bay, technician, or `deadlock` for a deadlock or serialization failure), the conflicts that are retried; a vehicle or key conflict ends the request and shows in `booking.requests`. |
 | `http.server.requests` | timer (built in) | uri, status | Latency percentiles per endpoint. |

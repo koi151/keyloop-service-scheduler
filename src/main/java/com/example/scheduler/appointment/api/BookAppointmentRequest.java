@@ -39,8 +39,8 @@ public record BookAppointmentRequest(
             description =
                 "Desired start, later than now and at most one year ahead, as an ISO-8601 date-time"
                     + " with an explicit offset (Z or ±hh:mm). Digits finer than a microsecond are"
-                    + " cut off. The example date may be outside that range: replace it.",
-            example = "2030-01-07T10:00:00Z")
+                    + " cut off. Replace the example date once it is outside that range.",
+            example = "2027-06-07T10:00:00Z")
         @NotNull
         @JsonDeserialize(using = OffsetDateTimeText.class)
         OffsetDateTime startAt) {

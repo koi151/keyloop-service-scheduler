@@ -133,7 +133,7 @@ class AppointmentController {
                           "type": "/problems/start-too-far-ahead",
                           "title": "Start is too far ahead",
                           "status": 400,
-                          "detail": "The start 2040-01-02T10:00:00Z is later than 2030-12-22T09:30:00Z, one year from now."
+                          "detail": "The start 2028-06-05T10:00:00Z is later than 2027-12-22T09:30:00Z, one year from now."
                         }
                         """),
                 @ExampleObject(
@@ -144,7 +144,7 @@ class AppointmentController {
                           "type": "/problems/outside-opening-hours",
                           "title": "Outside opening hours",
                           "status": 400,
-                          "detail": "The appointment from 2030-01-07T17:30:00Z to 2030-01-07T18:30:00Z is not inside one opening window of the dealership."
+                          "detail": "The appointment from 2027-06-07T17:30:00Z to 2027-06-07T18:30:00Z is not inside one opening window of the dealership."
                         }
                         """),
                 @ExampleObject(
@@ -208,7 +208,7 @@ class AppointmentController {
                           "type": "/problems/slot-unavailable",
                           "title": "Slot unavailable",
                           "status": 409,
-                          "detail": "No service bay and qualified technician are both free from 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z."
+                          "detail": "No service bay and qualified technician are both free from 2027-06-07T10:00:00Z to 2027-06-07T11:00:00Z."
                         }
                         """),
                 @ExampleObject(
@@ -219,7 +219,7 @@ class AppointmentController {
                           "type": "/problems/vehicle-already-booked",
                           "title": "Vehicle already booked",
                           "status": 409,
-                          "detail": "Vehicle 70000000-0000-0000-0000-000000000001 already has an appointment overlapping 2030-01-07T10:00:00Z to 2030-01-07T11:00:00Z."
+                          "detail": "Vehicle 70000000-0000-0000-0000-000000000001 already has an appointment overlapping 2027-06-07T10:00:00Z to 2027-06-07T11:00:00Z."
                         }
                         """)
               }))
